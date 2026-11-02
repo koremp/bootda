@@ -192,6 +192,7 @@ export default function Ledger({
     error,
     setError,
     save,
+    changeStatus,
     importRows,
     refresh,
   } = useCloudLedger(userId);
@@ -238,6 +239,8 @@ export default function Ledger({
   useEffect(() => () => searchUpdate.current.cancel(), []);
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState(""),
+    [statusSort, setStatusSort] = useState("default"),
+    [bulkStatus, setBulkStatus] = useState(""),
     [tab, setTab] = useState<"records" | "companies">("records"),
     [changes, setChanges] = useState<Change[]>([]),
     [selected, setSelected] = useState<string[]>([]),
@@ -278,6 +281,29 @@ export default function Ledger({
     ...stages,
     ...(rows.some((r) => stageFor(r.status) === "기타") ? ["기타"] : []),
   ];
+  if (statusSort !== "default") {
+    const order = [...stages, "기타"];
+    visible.sort((a, b) => {
+      const difference =
+        order.indexOf(stageFor(a.r.status)) -
+        order.indexOf(stageFor(b.r.status));
+      return (statusSort === "asc" ? difference : -difference) || a.i - b.i;
+    });
+    if (statusSort === "desc") columns.reverse();
+  }
+  const checkedIds = new Set(checked);
+  const selectedCount = rows.filter((r) => checkedIds.has(key(r))).length;
+  async function updateSelectedStatus() {
+    if (!bulkStatus || saving) return;
+    const next = rows.map((r) =>
+      checkedIds.has(key(r)) ? { ...r, status: bulkStatus } : r,
+    );
+    if (!next.some((r, i) => r.status !== rows[i].status)) return;
+    if (await save(next)) {
+      setChecked([]);
+      setBulkStatus("");
+    }
+  }
   async function load(file: File) {
     try {
       if (file.size > 2_000_000) throw Error("파일은 2MB 이하만 가능합니다.");
@@ -493,9 +519,11 @@ export default function Ledger({
           {saving && <Loader2 className="size-3 animate-spin" />}
           {saving
             ? "변경사항 저장 중…"
-            : ready
-              ? "모든 변경사항 저장됨"
-              : "기록을 불러오는 중…"}
+            : error
+              ? "저장 또는 동기화 오류 · 아래 오류를 확인하세요"
+              : ready
+                ? "모든 변경사항 저장됨"
+                : "기록을 불러오는 중…"}
           <Button
             variant="ghost"
             size="icon-xs"
@@ -532,7 +560,7 @@ export default function Ledger({
           {error}
         </p>
       )}
-      <fieldset disabled={!ready || saving} className="min-w-0">
+      <fieldset disabled={!ready || (saving && !board)} className="min-w-0">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             <div className="relative">
@@ -558,6 +586,16 @@ export default function Ledger({
               {Array.from(new Set(rows.map((r) => r.status))).map((s) => (
                 <option key={s}>{s}</option>
               ))}
+            </select>
+            <select
+              aria-label="지원 상태 정렬"
+              className="native-select"
+              value={statusSort}
+              onChange={(e) => setStatusSort(e.target.value)}
+            >
+              <option value="default">기본 정렬</option>
+              <option value="asc">지원 상태 오름차순</option>
+              <option value="desc">지원 상태 내림차순</option>
             </select>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -665,9 +703,32 @@ export default function Ledger({
             </div>
           </section>
         )}
-        {checked.length > 0 && (
-          <div className="mb-4 flex items-center gap-3 rounded-lg border bg-white p-3 text-xs">
-            <span>{checked.length}건 선택</span>
+        {selectedCount > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3 text-xs">
+            <span>{selectedCount}건 선택</span>
+            <select
+              aria-label="일괄 변경할 지원 상태"
+              className="native-select"
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+            >
+              <option value="">변경할 상태 선택</option>
+              {stages.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              disabled={
+                !bulkStatus ||
+                !rows.some(
+                  (r) => checkedIds.has(key(r)) && r.status !== bulkStatus,
+                )
+              }
+              onClick={() => void updateSelectedStatus()}
+            >
+              선택 상태 변경
+            </Button>
             <Button
               variant="destructive"
               size="sm"
@@ -688,6 +749,31 @@ export default function Ledger({
           </div>
         ) : board ? (
           <>
+            <label className="mb-3 flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                aria-label="현재 검색 결과 전체 선택"
+                checked={
+                  visible.length > 0 &&
+                  visible.every(({ r }) => checkedIds.has(key(r)))
+                }
+                onChange={(e) =>
+                  setChecked(
+                    e.target.checked
+                      ? Array.from(
+                          new Set([
+                            ...checked,
+                            ...visible.map(({ r }) => key(r)),
+                          ]),
+                        )
+                      : checked.filter(
+                          (id) => !visible.some(({ r }) => key(r) === id),
+                        ),
+                  )
+                }
+              />
+              현재 검색 결과 전체 선택
+            </label>
             <p className="mb-4 text-xs text-muted-foreground">
               카드를 다른 열로 끌어놓거나, 카드의 상태 선택 메뉴를 이용하세요.
               변경은 계정에 저장됩니다.
@@ -701,7 +787,6 @@ export default function Ledger({
                     dropTarget === stage && "border-primary bg-[#e5eddd]",
                   )}
                   onDragOver={(e) => {
-                    if (saving) return;
                     e.preventDefault();
                     setDropTarget(stage);
                   }}
@@ -712,11 +797,11 @@ export default function Ledger({
                   onDrop={(e) => {
                     e.preventDefault();
                     setDropTarget("");
-                    if (saving || stage === "기타") return;
+                    if (stage === "기타") return;
                     const id = e.dataTransfer.getData("text/plain"),
                       index = rows.findIndex((r) => key(r) === id);
                     if (index >= 0 && rows[index].status !== stage)
-                      void update(index, { status: stage });
+                      void changeStatus(id, stage);
                   }}
                 >
                   <h2 className="mb-4 flex items-center gap-2 px-1 text-xs font-semibold">
@@ -742,7 +827,7 @@ export default function Ledger({
                     .filter(({ r }) => stageFor(r.status) === stage)
                     .map(({ r, i }) => (
                       <article
-                        draggable={!saving}
+                        draggable
                         onDragStart={(e) =>
                           e.dataTransfer.setData("text/plain", key(r))
                         }
@@ -750,6 +835,20 @@ export default function Ledger({
                         className="mb-3 rounded-lg border bg-white p-4 shadow-xs"
                       >
                         <div className="flex items-start justify-between">
+                          <input
+                            type="checkbox"
+                            className="mr-2 mt-0.5"
+                            aria-label={`${r.company} ${r.position} 선택`}
+                            checked={checkedIds.has(key(r))}
+                            onChange={(e) =>
+                              setChecked(
+                                e.target.checked
+                                  ? [...checked, key(r)]
+                                  : checked.filter((id) => id !== key(r)),
+                              )
+                            }
+                            onDragStart={(e) => e.preventDefault()}
+                          />
                           <button
                             onContextMenu={(event) =>
                               openCompanyMenu(event, r.company)
@@ -782,6 +881,7 @@ export default function Ledger({
                               variant="ghost"
                               size="icon-xs"
                               aria-label={`${r.company} 편집`}
+                              disabled={saving}
                               onClick={() => setEditor({ row: r, index: i })}
                             >
                               <Pencil className="size-3" />
@@ -791,6 +891,7 @@ export default function Ledger({
                               size="icon-xs"
                               className="text-muted-foreground hover:text-destructive"
                               aria-label={`${r.company} 삭제`}
+                              disabled={saving}
                               onClick={() => void remove([key(r)])}
                             >
                               <Trash2 className="size-3" />
@@ -802,7 +903,7 @@ export default function Ledger({
                           className="native-select mt-3 h-8 w-full text-xs"
                           value={r.status}
                           onChange={(e) =>
-                            void update(i, { status: e.target.value })
+                            void changeStatus(key(r), e.target.value)
                           }
                         >
                           {!stages.includes(r.status) && (
