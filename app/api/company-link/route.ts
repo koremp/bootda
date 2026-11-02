@@ -38,7 +38,14 @@ export async function POST(request: Request) {
       typeof body.url !== "string"
     )
       return json({ error: "회사명과 기업 페이지 주소를 확인해주세요." }, 400);
-    const url = companyUrl(body.url),
+    const canonicalUrl = (value: string) => {
+      const valid = companyUrl(value);
+      return (
+        "https://www.jobplanet.co.kr/companies/" +
+        new URL(valid).pathname.match(/\/companies\/(\d+)/)![1]
+      );
+    };
+    const url = canonicalUrl(body.url),
       target = companyKey(body.company),
       actions = [];
     let complete = false,
@@ -55,14 +62,24 @@ export async function POST(request: Request) {
       for (const row of data) {
         if (companyKey(row.data.company) !== target) continue;
         matched++;
-        if (row.data.jobplanet?.url === url) continue;
+        const previous = row.data.jobplanet;
+        let sameCompany = false;
+        try {
+          sameCompany = !!previous?.url && canonicalUrl(previous.url) === url;
+        } catch {}
+        if (previous?.url === url && ["ok", "linked"].includes(previous.state))
+          continue;
         const info = {
           ...row.data.jobplanet,
           url,
-          state: "linked",
-          rating: undefined,
-          reviewCount: undefined,
-          checkedAt: new Date().toISOString(),
+          state: sameCompany && previous?.state === "ok" ? "ok" : "linked",
+          ...(!sameCompany
+            ? {
+                rating: undefined,
+                reviewCount: undefined,
+                checkedAt: undefined,
+              }
+            : {}),
         };
         actions.push({
           op: "put",

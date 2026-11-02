@@ -287,3 +287,46 @@ test("Jobplanet page has an in-page confirmation button for the bound company", 
     "연결 완료 · 지원 기록장에서 기업 정보를 확인해주세요.",
   );
 });
+
+test("late context responses cannot replace the panel after company navigation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).contexts = [];
+    (window as any).chrome = {
+      runtime: {
+        sendMessage: async () =>
+          new Promise((resolve) => (window as any).contexts.push(resolve)),
+      },
+    };
+  });
+  await page.route("https://www.jobplanet.co.kr/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><html><body><h1>이전기업</h1></body></html>",
+    }),
+  );
+  await page.goto("https://www.jobplanet.co.kr/companies/123");
+  await page.addScriptTag({ path: "extension/jobplanet-page.js" });
+  await page.waitForFunction(() => (window as any).contexts.length === 1);
+  await page.evaluate(() => {
+    history.pushState({}, "", "/companies/456");
+    document.querySelector("h1")!.textContent = "현재기업";
+  });
+  await page.waitForFunction(() => (window as any).contexts.length === 2);
+  await page.evaluate(() =>
+    (window as any).contexts[1]({ ok: true, company: "정상대상" }),
+  );
+  await expect(
+    page.getByText("현재 기업: 현재기업", { exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() =>
+    (window as any).contexts[0]({ ok: true, company: "늦게온대상" }),
+  );
+  await expect(
+    page.getByText("연결 대상: 정상대상", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("연결 대상: 늦게온대상", { exact: true }),
+  ).toHaveCount(0);
+});
