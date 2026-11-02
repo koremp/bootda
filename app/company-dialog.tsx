@@ -4,16 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExternalLink, Loader2, Star, X } from "lucide-react";
 import { jobplanetSearch } from "@/lib/career.mjs";
-import type { CompanyInfo } from "@/shared/core.mjs";
+import { CompanyApplicationsTree } from "@/components/company-applications-tree";
+import type { Row, CompanyInfo } from "@/shared/core.mjs";
 export default function CompanyDialog({
   company,
   count,
+  applications = [],
   initial,
   onSave,
   onClose,
 }: {
   company: string;
   count: number;
+  applications?: Row[];
   initial?: CompanyInfo;
   onSave: (data: CompanyInfo) => Promise<boolean>;
   onClose: () => void;
@@ -137,15 +140,35 @@ export default function CompanyDialog({
           <X />
         </Button>
       </div>
+      {applications.length > 0 && (
+        <div className="mt-5 rounded-lg border px-3">
+          <CompanyApplicationsTree rows={applications} />
+        </div>
+      )}
       <a
         className="my-6 flex items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary"
         href={jobplanetSearch(company)}
+        data-job-ledger-company={company}
         target="_blank"
         rel="noreferrer"
       >
         잡플래닛에서 회사 찾기
         <ExternalLink className="size-4" />
       </a>
+      {info.url &&
+        /^https:\/\/www\.jobplanet\.co\.kr\/companies\/\d+(?:\/|$)/.test(
+          info.url,
+        ) && (
+          <a
+            href={info.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mb-5 inline-flex items-center gap-2 text-xs text-primary underline"
+          >
+            연결된 기업 페이지 열기
+            <ExternalLink className="size-3" />
+          </a>
+        )}
       <div className="space-y-5">
         <Button
           variant="outline"

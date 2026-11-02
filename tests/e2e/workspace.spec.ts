@@ -215,3 +215,75 @@ test("extension has a dedicated account connection page with guarded approval", 
     "아직 연결된 계정이 없습니다.",
   );
 });
+
+test("company context menu opens an encoded Jobplanet search and closes with Escape", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "샘플기업", exact: true })
+    .first()
+    .click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "회사 메뉴" });
+  await expect(menu).toBeVisible();
+  const search = menu.getByRole("menuitem", { name: "잡플래닛에서 찾아 연결" });
+  expect(
+    new URL((await search.getAttribute("href"))!).searchParams.get("query"),
+  ).toBe("샘플기업");
+  await expect(search).toHaveAttribute("target", "_blank");
+  await expect(search).toHaveAttribute("data-job-ledger-company", "샘플기업");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+test("repeated company applications expand separately by application date", async ({
+  page,
+}) => {
+  await page.goto("/?view=companies");
+  await page.getByText("지원일별 기록 보기", { exact: true }).click();
+  const recent = page.getByText("2026-11-02", { exact: true }),
+    older = page.getByText("2026-11-01", { exact: true });
+  await expect(recent).toBeVisible();
+  await recent.click();
+  const recentGroup = recent.locator("..").locator("..");
+  await expect(
+    recentGroup.getByText("프론트엔드", { exact: true }),
+  ).toBeVisible();
+  const olderGroup = older.locator("..").locator("..");
+  await expect(
+    olderGroup.getByText("백엔드", { exact: true }),
+  ).not.toBeVisible();
+  await older.click();
+  await expect(olderGroup.getByText("백엔드", { exact: true })).toBeVisible();
+  await expect(
+    recentGroup.getByText("프론트엔드", { exact: true }),
+  ).toBeVisible();
+});
+test("Jobplanet page has an in-page confirmation button for the bound company", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).chrome = {
+      runtime: {
+        sendMessage: async (message: any) =>
+          message.type === "jobplanetLinkContext"
+            ? { ok: true, company: "샘플기업", email: "e2e@example.test" }
+            : { ok: true, matchedRows: 2 },
+      },
+    };
+  });
+  await page.route("https://www.jobplanet.co.kr/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><html><body><h1>샘플기업(주)</h1></body></html>",
+    }),
+  );
+  await page.goto("https://www.jobplanet.co.kr/companies/123/reviews");
+  await page.addScriptTag({ path: "extension/jobplanet-page.js" });
+  await expect(
+    page.getByText("연결 대상: 샘플기업", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "이 기업 페이지 연결하기" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "연결 완료 · 지원 기록장에서 기업 정보를 확인해주세요.",
+  );
+});

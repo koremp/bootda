@@ -22,6 +22,7 @@ try {
  const anonymousDelete=await fetch(base+'/api/account',{method:'DELETE',headers:{Origin:base,'Content-Type':'application/json','X-Job-Ledger':'1'},body:JSON.stringify({expectedUserId:'not-a-user',confirmation:'탈퇴'})});assert.equal(anonymousDelete.status,401);
  const deletedNotice=await fetch(base+'/login?deleted=1');assert.ok((await deletedNotice.text()).includes('회원 탈퇴가 완료되었습니다.'));
  for(const path of ['/fixtures/saramin.html','/fixtures/wanted.html'])assert.equal((await fetch(base+path)).status,200);
+ const anonymousCompanyLink=await fetch(base+'/api/company-link',{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-Job-Ledger':'1'},body:JSON.stringify({company:'샘플',url:'https://www.jobplanet.co.kr/companies/123'})});assert.equal(anonymousCompanyLink.status,401);
  const anonymousLookup=await fetch(base+'/api/jobplanet',{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-Job-Ledger':'1'},body:JSON.stringify({url:'https://www.jobplanet.co.kr/companies/123'})});assert.equal(anonymousLookup.status,401);
  console.log('Auth smoke passed: protected dashboard, login UI, invalid callback, unauthenticated API rejection, cross-origin rejection, fixtures.');
 }finally{child.kill();}

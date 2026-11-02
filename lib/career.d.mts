@@ -6,3 +6,7 @@ export function groupCompanies<T extends Row>(
 ): { id: string; name: string; rows: T[] }[];
 export function stageFor(status: string): string;
 export function jobplanetSearch(company: string): string;
+
+export function groupApplicationDates<T extends Row>(
+  rows: T[],
+): { date: string; rows: T[] }[];

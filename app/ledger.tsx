@@ -58,6 +58,7 @@ import { cn } from "@/lib/utils";
 import { debounce, throttle } from "@/lib/timing";
 import { useCompanyLinks } from "./use-company-links";
 import DeleteRecordsDialog from "./delete-records-dialog";
+import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
 const labels: Record<string, string> = {
   source: "출처",
@@ -194,6 +195,42 @@ export default function Ledger({
     importRows,
     refresh,
   } = useCloudLedger(userId);
+  const [companyMenu, setCompanyMenu] = useState<{
+    company: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null),
+    menuTarget = useRef<HTMLElement | null>(null);
+  function openCompanyMenu(event: React.MouseEvent<HTMLElement>, name: string) {
+    event.preventDefault();
+    menuTarget.current = event.currentTarget;
+    setCompanyMenu({
+      company: name,
+      x: Math.min(event.clientX, window.innerWidth - 270),
+      y: Math.min(event.clientY, window.innerHeight - 140),
+    });
+  }
+  useEffect(() => {
+    if (!companyMenu) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node))
+        setCompanyMenu(null);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setCompanyMenu(null);
+        menuTarget.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", key);
+    };
+  }, [companyMenu]);
   const [searchInput, setSearchInput] = useState("");
   const searchUpdate = useRef(
     debounce((value: string) => setQuery(value), 300),
@@ -714,6 +751,9 @@ export default function Ledger({
                       >
                         <div className="flex items-start justify-between">
                           <button
+                            onContextMenu={(event) =>
+                              openCompanyMenu(event, r.company)
+                            }
                             onClick={() => setCompany(companyKey(r.company))}
                             className="text-left text-[13px] font-semibold hover:text-primary"
                           >
@@ -803,7 +843,15 @@ export default function Ledger({
                           {g.name[0]}
                         </span>
                         <div>
-                          <h2 className="text-sm font-semibold">{g.name}</h2>
+                          <h2
+                            tabIndex={0}
+                            onContextMenu={(event) =>
+                              openCompanyMenu(event, g.name)
+                            }
+                            className="text-sm font-semibold"
+                          >
+                            {g.name}
+                          </h2>
                           <p className="mt-1 text-[11px] text-muted-foreground">
                             지원 {g.rows.length}건 · 직무{" "}
                             {new Set(g.rows.map((r) => r.position)).size}개
@@ -851,30 +899,7 @@ export default function Ledger({
                         </p>
                       )}
                     </div>
-                    <details className="text-xs">
-                      <summary className="text-muted-foreground">
-                        지원 기록 분류 보기
-                      </summary>
-                      <div className="mt-3 space-y-3">
-                        {g.rows.map((r) => (
-                          <div key={key(r)} className="border-t pt-3">
-                            <p className="font-medium">{r.position}</p>
-                            <p className="mt-1 text-[11px] text-muted-foreground">
-                              {r.appliedAt || "날짜 미입력"} · {r.status} ·{" "}
-                              {g.rows.length === 1
-                                ? "첫 지원"
-                                : g.rows.filter(
-                                      (x) =>
-                                        x.position.normalize("NFKC").trim() ===
-                                        r.position.normalize("NFKC").trim(),
-                                    ).length > 1
-                                  ? "같은 직무 재지원"
-                                  : "다른 직무 지원"}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
+                    <CompanyApplicationsTree rows={g.rows} />
                     <Button
                       variant="outline"
                       size="sm"
@@ -946,6 +971,9 @@ export default function Ledger({
                             <div className="flex items-center gap-2">
                               <button
                                 className="text-[13px] font-semibold hover:text-primary"
+                                onContextMenu={(event) =>
+                                  openCompanyMenu(event, r.company)
+                                }
                                 onClick={() =>
                                   setCompany(companyKey(r.company))
                                 }
@@ -1003,6 +1031,9 @@ export default function Ledger({
                       <TableCell>
                         <button
                           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"
+                          onContextMenu={(event) =>
+                            openCompanyMenu(event, r.company)
+                          }
                           onClick={() => setCompany(companyKey(r.company))}
                         >
                           <Star className="size-3 text-amber-500" />
@@ -1120,6 +1151,44 @@ export default function Ledger({
           </Button>
         </footer>
       </fieldset>
+      {companyMenu && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="회사 메뉴"
+          style={{
+            left: Math.max(8, companyMenu.x),
+            top: Math.max(8, companyMenu.y),
+          }}
+          className="fixed z-50 min-w-64 rounded-lg border bg-white p-1.5 shadow-xl"
+        >
+          <a
+            role="menuitem"
+            href={jobplanetSearch(companyMenu.company)}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-job-ledger-company={companyMenu.company}
+            onClick={() => setCompanyMenu(null)}
+            className="flex items-center gap-2 rounded-md p-2.5 text-xs outline-none hover:bg-muted focus:bg-muted"
+          >
+            <ExternalLink className="size-3.5" />
+            잡플래닛에서 찾아 연결
+          </a>
+          <button
+            role="menuitem"
+            className="w-full rounded-md p-2.5 text-left text-xs outline-none hover:bg-muted focus:bg-muted"
+            onClick={() => {
+              setCompany(companyKey(companyMenu.company));
+              setCompanyMenu(null);
+            }}
+          >
+            지원일별 기록 · 기업 정보
+          </button>
+          <p className="px-2.5 py-1 text-[10px] text-muted-foreground">
+            페이지 연결에는 확장 v1.7.0이 필요합니다.
+          </p>
+        </div>
+      )}
       {pendingDelete && (
         <DeleteRecordsDialog
           count={pendingDelete.ids.length}
@@ -1152,6 +1221,7 @@ export default function Ledger({
         <CompanyDialog
           company={currentCompany.name}
           count={currentCompany.rows.length}
+          applications={currentCompany.rows}
           initial={currentCompany.rows.find((r) => r.jobplanet)?.jobplanet}
           onClose={() => setCompany(null)}
           onSave={async (info: CompanyInfo) => {

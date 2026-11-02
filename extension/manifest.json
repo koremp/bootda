@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "지원 기록장 · 승인 수집 MVP",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
   "permissions": [
     "activeTab",
@@ -20,10 +20,34 @@
     "https://www.saramin.co.kr/*",
     "https://saramin.co.kr/*",
     "http://127.0.0.1:3000/*",
-    "http://localhost:3000/*"
+    "http://localhost:3000/*",
+    "https://www.jobplanet.co.kr/*"
   ],
   "options_ui": {
     "page": "connection.html",
     "open_in_tab": true
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://job-ledger-psi.vercel.app/*",
+        "http://127.0.0.1:3000/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "jobplanet-webapp.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.jobplanet.co.kr/search*",
+        "https://www.jobplanet.co.kr/companies/*"
+      ],
+      "js": [
+        "jobplanet-page.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
