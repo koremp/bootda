@@ -42,7 +42,7 @@ localhost를 사용한다면 웹앱 주소와 팝업의 주소 선택을 모두 
 
 확장은 Google/Kakao/Supabase 토큰을 저장하거나 받지 않습니다. 허용된 웹앱 탭에서 같은 출처의 `/api/applications` 요청을 실행해 웹앱 로그인 쿠키를 사용합니다. 서버는 `getUser()`로 사용자를 검증하고 승인 당시 계정 ID와 비교합니다. 교차 출처 요청은 거절하며 모든 API 응답은 캐시하지 않습니다. DB 함수는 SECURITY INVOKER로 실행되어 RLS를 따릅니다. service_role 키는 사용하지 않습니다.
 
-현재 허용된 웹앱 주소는 개발용 `http://127.0.0.1:3000`과 `http://localhost:3000`입니다. 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
+허용된 웹앱 주소는 운영용 `https://job-ledger-psi.vercel.app`과 개발용 `http://127.0.0.1:3000`, `http://localhost:3000`입니다. 다른 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
 
 ## 기존 웹앱 데이터 이전
 
@@ -56,3 +56,11 @@ localhost를 사용한다면 웹앱 주소와 팝업의 주소 선택을 모두 
 - 확장 모의 테스트: 승인 전송, 실패 대기/재시도, 계정 변경 시 전송 차단, 인증 토큰 미보관.
 - Supabase 보안 Advisor: 경고 없음.
 - 실제 로그인된 Chrome에서의 확장→웹앱→DB 전체 동작은 브라우저 제어 연결 문제로 직접 확인하지 못했습니다. 첫 연결 후 팝업의 ‘DB 동기화 완료’와 웹앱 건수를 확인해주세요.
+
+## 운영 도메인 (확장 v1.5.1)
+
+- 운영 웹앱: https://job-ledger-psi.vercel.app
+- `extension` 폴더를 로드한 Chrome 확장을 새로고침하고 운영 웹앱에서 로그인합니다.
+- 팝업에서 **지원 기록장 (운영)** 선택 → **웹앱 계정 연결**을 누릅니다. 기존 로컬 연결은 자동 변경하지 않습니다.
+- 운영 HTTPS 주소만 추가 허용하며 기존 로컬 개발 주소도 유지합니다.
+- `job-ledger-extension-1.5.1.zip`은 운영 도메인을 포함한 배포용 확장입니다.

@@ -105,3 +105,16 @@ Supabase Kakao의 **Allow users without an email**은 반드시 활성화하고,
 ## Google 이메일 최소 요청
 
 Google 로그인은 `queryParams: {scope: 'openid email'}`로 Supabase의 기본 `profile` scope를 대체합니다. 로그인 식별용 `openid`와 이메일만 요청하며 이름/프로필 사진용 `profile`은 요청하지 않습니다. Google의 Client ID나 Redirect URI는 바꿀 필요가 없습니다. 이미 저장된 Supabase 프로필이나 과거 Google 동의 이력을 삭제하는 작업은 아닙니다.
+
+## Vercel 운영 인증 URL 설정값
+
+운영 도메인: https://job-ledger-psi.vercel.app
+
+Supabase Authentication → URL Configuration에서 아래 값을 저장해야 합니다. 이 문서의 값은 설정 지침이며 원격 적용 여부를 보장하지 않습니다.
+
+- Site URL: `https://job-ledger-psi.vercel.app`
+- Redirect URLs에 `https://job-ledger-psi.vercel.app/auth/callback` 추가
+- token_hash 이메일 인증용 `https://job-ledger-psi.vercel.app/auth/confirm` 추가
+- 기존 로컬 개발 Redirect URLs는 유지
+
+Google·Kakao 제공자 콘솔의 Redirect URI는 기존 Supabase `/auth/v1/callback` 주소를 유지합니다.

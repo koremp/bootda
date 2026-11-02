@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import vm from 'node:vm';
-function setup(){
+function setup(webOrigin='http://127.0.0.1:3000'){
  const state={},listeners={},sent=[];let loggedIn='user-a',offline=false;
- const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values))}},tabs:{query:async()=>offline?[]:[{id:7,url:'http://127.0.0.1:3000/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test'}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
+ const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values))}},tabs:{query:async()=>offline?[]:[{id:7,url:webOrigin+'/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test'}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
  vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8'),{chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID}});
  return {state,sent,listeners,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
@@ -23,4 +23,18 @@ test('failed sync is durable and never delivered to another account',async()=>{
 test('sync rejects unapproved origins and never uploads unbound old local rows implicitly',async()=>{
  const t=setup();assert.match((await t.send({type:'connectSync',origin:'https://evil.example'})).error,/허용/);
  const response=await t.send({type:'syncApproved',records:[row]});assert.match(response.error,/계정을 먼저 연결/);assert.equal(t.sent.length,0);
+});
+
+test('production origin connects and syncs while lookalike domains are rejected',async()=>{
+ const productionOrigin='https://job-ledger-psi.vercel.app';
+ const t=setup(productionOrigin);
+ assert.equal((await t.send({type:'connectSync',origin:productionOrigin})).ok,true);
+ assert.equal((await t.send({type:'syncApproved',records:[row]})).ok,true);
+ assert.equal(t.sent.length,1);
+ for(const deniedOrigin of ['http://job-ledger-psi.vercel.app','https://job-ledger-psi.vercel.app.evil.example','https://other.vercel.app']){
+  assert.match((await t.send({type:'connectSync',origin:deniedOrigin})).error,/허용/);
+ }
+ const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
+ assert.ok(manifest.host_permissions.includes(productionOrigin+'/*'));
+ assert.ok(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8').includes('value="'+productionOrigin+'"'));
 });

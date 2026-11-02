@@ -60,7 +60,7 @@ chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial
 
 // The extension never receives a Supabase access token. Requests run inside the
 // linked web-app tab using that tab's same-origin authenticated cookies.
-const syncOrigins=['http://127.0.0.1:3000','http://localhost:3000'];
+const syncOrigins=['https://job-ledger-psi.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
