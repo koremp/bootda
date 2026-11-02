@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {packRecord,parseBatch,readBody,validWriteOrigin} from '../lib/application-input.mjs';
+const row={source:'saramin',applicationId:'100',company:'샘플',position:'개발',appliedAt:'2026-11-02',status:'지원완료',notes:''};
+test('cloud identity matches extension identity and excludes untrusted ownership/DB fields',()=>{
+ const a=packRecord({...row,user_id:'attacker',revision:99,statusOrigin:'manual'}),b=packRecord({...row,notes:'updated'});
+ assert.equal(a.key,b.key);assert.equal(a.key.length,64);assert.equal(a.data.user_id,undefined);assert.equal(a.data.statusOrigin,undefined);assert.equal(a.data.revision,undefined);
+ assert.notEqual(a.key,packRecord({...row,source:'other'}).key);
+});
+test('cloud input rejects impossible dates, malformed history and stale mutation shapes',()=>{
+ assert.throws(()=>packRecord({...row,appliedAt:'2026-02-30'}));assert.throws(()=>packRecord({...row,history:[{from:'a',to:'b',at:'invalid'}]}));
+ assert.throws(()=>parseBatch({mode:'mutate',records:[{op:'delete',key:'a'.repeat(64),revision:0}]}));
+ assert.throws(()=>parseBatch({mode:'import',records:Array(5001).fill(row)}));
+});
+test('API write guard blocks cross-origin requests and oversized streaming bodies',async()=>{
+ const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Job-Ledger':'1',...headers},body:'{}'});
+ assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Job-Ledger':'1'}})),true);
+ assert.equal(validWriteOrigin(request('http://127.0.0.1:3000')),true);assert.equal(validWriteOrigin(request('https://evil.example')),false);
+ assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Job-Ledger':'0'})),false);
+ await assert.rejects(()=>readBody(new Request('http://localhost',{method:'POST',body:'x'.repeat(2000001)})),/2MB/);
+});

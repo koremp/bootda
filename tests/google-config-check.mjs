@@ -1,0 +1,13 @@
+import {loadEnvFile} from 'node:process';
+import assert from 'node:assert/strict';
+import {oauthOptions} from '../lib/oauth-options.mjs';
+loadEnvFile('.env.local');
+const url=new URL('/auth/v1/authorize',process.env.NEXT_PUBLIC_SUPABASE_URL);
+const options=oauthOptions('google','http://127.0.0.1:3000');
+url.searchParams.set('provider','google');url.searchParams.set('redirect_to',options.redirectTo);
+for(const [key,value] of Object.entries(options.queryParams))url.searchParams.set(key,value);
+const response=await fetch(url,{redirect:'manual',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}});
+assert.equal(response.status,302,'Google provider must be enabled');
+const destination=new URL(response.headers.get('location'));assert.equal(destination.host,'accounts.google.com');
+const scopes=destination.searchParams.get('scope').split(/\s+/).sort();assert.deepEqual(scopes,['email','openid']);
+console.log(JSON.stringify({status:response.status,host:destination.host,scopes}));
