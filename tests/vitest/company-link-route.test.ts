@@ -111,7 +111,7 @@ it("links all dates and positions in the same company while preserving notes and
       status: "면접예정",
       notes: "keep",
       jobplanet: {
-        url: "https://www.jobplanet.co.kr/companies/123/reviews/name",
+        url: "https://www.jobplanet.co.kr/companies/123",
         state: "linked",
         note: "my review",
       },
@@ -166,4 +166,47 @@ it("rejects offsite company URLs and anonymous users", async () => {
   mocks.getUser.mockResolvedValue({ data: { user: null } });
   expect((await POST(request({}))).status).toBe(401);
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("preserves ratings and their actual lookup timestamp when relinking the same company id", async () => {
+  mocks.range.mockResolvedValue({
+    error: null,
+    data: [
+      {
+        record_key: "d".repeat(64),
+        revision: 1,
+        data: {
+          source: "manual",
+          applicationId: "4",
+          company: "샘플",
+          position: "개발",
+          status: "지원완료",
+          notes: "keep",
+          jobplanet: {
+            url: "https://www.jobplanet.co.kr/companies/123/reviews/name",
+            rating: 4.1,
+            reviewCount: 100,
+            checkedAt: "2026-11-01T00:00:00.000Z",
+            state: "ok",
+          },
+        },
+      },
+    ],
+  });
+  const { POST } = await import("@/app/api/company-link/route");
+  const response = await POST(
+    request({
+      company: "샘플",
+      expectedUserId: "user-a",
+      url: "https://www.jobplanet.co.kr/companies/123",
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(mocks.rpc.mock.calls[0][1].p_rows[0].data.jobplanet).toMatchObject({
+    rating: 4.1,
+    reviewCount: 100,
+    checkedAt: "2026-11-01T00:00:00.000Z",
+    state: "ok",
+    url: "https://www.jobplanet.co.kr/companies/123",
+  });
 });

@@ -147,23 +147,25 @@ async function handleCompanyLink(message,sender){
   const company=String(message.company||'').normalize('NFKC').trim();if(!company||company.length>100)throw Error('회사명을 확인해주세요.');
   const account=await appRequest({origin:senderUrl.origin},'/api/account');if(!account.userId)throw Error('웹앱에 로그인하세요.');
   const tab=await chrome.tabs.create({url:'about:blank'});
-  const {jobplanetLinks={}}=await chrome.storage.local.get('jobplanetLinks');
+  const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
   for(const [id,context] of Object.entries(jobplanetLinks))if(Date.now()-context.at>86400000)delete jobplanetLinks[id];
   jobplanetLinks[String(tab.id)]={company,origin:senderUrl.origin,userId:account.userId,at:Date.now()};
-  await chrome.storage.local.set({jobplanetLinks});
+  await chrome.storage.session.set({jobplanetLinks});
   await chrome.tabs.update(tab.id,{url:'https://www.jobplanet.co.kr/search?query='+encodeURIComponent(company)});return {ok:true};
  }
  if(senderUrl.origin!=='https://www.jobplanet.co.kr')throw Error('잡플래닛 페이지에서만 연결할 수 있습니다.');
- const {jobplanetLinks={}}=await chrome.storage.local.get('jobplanetLinks');
+ const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
  const context=jobplanetLinks[String(sender.tab?.id)]||jobplanetLinks[String(sender.tab?.openerTabId)];
  if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('지원 기록장에서 회사명을 우클릭해 검색을 시작해주세요.');
- if(!jobplanetLinks[String(sender.tab.id)]){jobplanetLinks[String(sender.tab.id)]={...context};await chrome.storage.local.set({jobplanetLinks});}
+ if(!jobplanetLinks[String(sender.tab.id)]){jobplanetLinks[String(sender.tab.id)]={...context};await chrome.storage.session.set({jobplanetLinks});}
  if(message.type==='jobplanetLinkContext')return {ok:true,company:context.company};
  if(!/^\/companies\/\d+(?:\/|$)/.test(senderUrl.pathname))throw Error('검색 결과에서 정확한 기업 페이지를 먼저 열어주세요.');
- const companyId=senderUrl.pathname.match(/\/companies\/(\d+)/)[1],url='https://www.jobplanet.co.kr/companies/'+companyId;
+ const companyId=senderUrl.pathname.match(/\/companies\/(\d+)/)[1];
+ if(message.expectedCompanyId!==companyId)throw Error('기업 페이지가 변경되었습니다. 현재 페이지를 다시 확인하고 연결해주세요.');
+ const url='https://www.jobplanet.co.kr/companies/'+companyId;
  const result=await appRequest(context,'/api/company-link',{expectedUserId:context.userId,company:context.company,url});
  if(result.userId!==context.userId)throw Error('계정 확인에 실패했습니다. 다시 연결해주세요.');
  return {ok:true,matchedRows:result.matchedRows,url};
 }
 
-chrome.tabs.onRemoved.addListener(tabId=>{syncSerial(async()=>{const {jobplanetLinks={}}=await chrome.storage.local.get('jobplanetLinks');if(jobplanetLinks[String(tabId)]){delete jobplanetLinks[String(tabId)];await chrome.storage.local.set({jobplanetLinks});}}).catch(()=>{});});
+chrome.tabs.onRemoved.addListener(tabId=>{syncSerial(async()=>{const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');if(jobplanetLinks[String(tabId)]){delete jobplanetLinks[String(tabId)];await chrome.storage.session.set({jobplanetLinks});}}).catch(()=>{});});
