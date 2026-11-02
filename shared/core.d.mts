@@ -1,4 +1,5 @@
-export type Row = {source:string;applicationId:string;company:string;position:string;appliedAt:string;status:string;url:string;notes:string;updatedAt?:string;history?:{from:string;to:string;at:string}[]};
+export type CompanyInfo={url?:string;rating?:number;reviewCount?:number;note?:string;state?:string;checkedAt?:string};
+export type Row = {jobplanet?:CompanyInfo;source:string;applicationId:string;company:string;position:string;appliedAt:string;status:string;url:string;notes:string;updatedAt?:string;history?:{from:string;to:string;at:string}[]};
 export type Change = {row:Row;id:string;old?:Row;kind:string};
 export const fields: (keyof Row)[];
 export function normalize(row:Partial<Row>):Row;

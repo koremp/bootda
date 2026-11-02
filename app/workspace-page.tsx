@@ -1,0 +1,21 @@
+import { redirect } from "next/navigation";
+import { createClient } from "../lib/supabase/server";
+import { supabaseConfig } from "../lib/supabase/config";
+import Ledger from "./ledger";
+import AccountControls from "./account-controls";
+
+export default async function Page({ board = false }: { board?: boolean }) {
+  if (!supabaseConfig()) redirect("/login");
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) redirect("/login");
+  return (
+    <>
+      <AccountControls
+        email={data.user.email || "로그인됨"}
+        userId={data.user.id}
+      />
+      <Ledger key={data.user.id} userId={data.user.id} board={board} />
+    </>
+  );
+}

@@ -1,18 +1,113 @@
-'use client';
-import {useEffect,useState,useRef} from 'react';
-import DeleteAccountDialog from './delete-account-dialog';
-import {createClient} from '../lib/supabase/client';
-export default function AccountControls({email,userId}:{email:string;userId:string}){
- const [error,setError]=useState(''),[deleting,setDeleting]=useState(false);const finishingDeletion=useRef(false);
- useEffect(()=>{const {data:{subscription}}=createClient().auth.onAuthStateChange((event,session)=>{
-  if(finishingDeletion.current||deleting)return;
-  if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&session?.user.id!==userId))window.location.replace('/login');
- });return ()=>subscription.unsubscribe();},[userId,deleting]);
- async function logout(){const {error}=await createClient().auth.signOut({scope:'local'});if(error){setError('로그아웃하지 못했습니다. 다시 시도해주세요.');return;}window.location.replace('/login');}
- async function deleted(){finishingDeletion.current=true;
-  try{localStorage.removeItem('job-ledger.v1.'+userId);}catch{}
-  try{await createClient().auth.signOut({scope:'local'});}catch{}
-  window.location.replace('/login?deleted=1');
- }
- return <><aside className="account-bar"><span>{email}</span><button onClick={()=>void logout()}>로그아웃</button><button className="danger-link" onClick={()=>setDeleting(true)}>회원 탈퇴</button>{error&&<p role="alert">{error}</p>}</aside>{deleting&&<DeleteAccountDialog email={email} userId={userId} onClose={()=>setDeleting(false)} onDeleted={deleted}/>}</>;
+"use client";
+import { useEffect, useState, useRef } from "react";
+import { Brand } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import DeleteAccountDialog from "./delete-account-dialog";
+import { createClient } from "../lib/supabase/client";
+export default function AccountControls({
+  email,
+  userId,
+}: {
+  email: string;
+  userId: string;
+}) {
+  const [error, setError] = useState(""),
+    [deleting, setDeleting] = useState(false);
+  const finishingDeletion = useRef(false);
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = createClient().auth.onAuthStateChange((event, session) => {
+      if (finishingDeletion.current || deleting) return;
+      if (
+        event === "SIGNED_OUT" ||
+        (event === "SIGNED_IN" && session?.user.id !== userId)
+      )
+        window.location.replace("/login");
+    });
+    return () => subscription.unsubscribe();
+  }, [userId, deleting]);
+  async function logout() {
+    const { error } = await createClient().auth.signOut({ scope: "local" });
+    if (error) {
+      setError("로그아웃하지 못했습니다. 다시 시도해주세요.");
+      return;
+    }
+    window.location.replace("/login");
+  }
+  async function deleted() {
+    finishingDeletion.current = true;
+    try {
+      localStorage.removeItem("job-ledger.v1." + userId);
+    } catch {}
+    try {
+      await createClient().auth.signOut({ scope: "local" });
+    } catch {}
+    window.location.replace("/login?deleted=1");
+  }
+  return (
+    <>
+      <div className="border-b bg-white">
+        <div className="mx-auto flex h-[72px] max-w-[1480px] items-center justify-between px-5 md:px-10">
+          <Brand />
+          <div className="flex items-center gap-5">
+            <span className="hidden text-[11px] text-muted-foreground sm:block">
+              작은 기록이 모여, 다음 기회로.
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-[#edf1e7] text-primary">
+                    <UserRound className="size-3.5" />
+                  </span>
+                  <span className="hidden max-w-48 truncate text-xs sm:block">
+                    {email}
+                  </span>
+                  <ChevronDown className="size-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel className="max-w-64 truncate text-xs">
+                  {email}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void logout()}>
+                  <LogOut />
+                  로그아웃
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onSelect={() => setDeleting(true)}
+                >
+                  회원 탈퇴
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="error mx-auto mt-4 max-w-3xl">
+          {error}
+        </p>
+      )}
+      {deleting && (
+        <DeleteAccountDialog
+          email={email}
+          userId={userId}
+          onClose={() => setDeleting(false)}
+          onDeleted={deleted}
+        />
+      )}
+    </>
+  );
 }

@@ -1,0 +1,29 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {groupCompanies,stageFor} from '../lib/career.mjs';
+import {companyUrl,parseCompany,crawlCompany} from '../lib/jobplanet.mjs';
+import {normalize,key} from '../shared/core.mjs';
+import {packRecord} from '../lib/application-input.mjs';
+test('company grouping preserves distinct applications and only normalizes legal-name formatting',()=>{
+ const rows=[normalize({company:'(주)샘플',position:'개발',applicationId:'a'}),normalize({company:'샘플 주식회사',position:'디자인',applicationId:'b'}),normalize({company:'샘플서비스',position:'개발',applicationId:'c'})];
+ const groups=groupCompanies(rows);assert.equal(groups.length,2);assert.equal(groups[0].rows.length,2);assert.notEqual(key(rows[0]),key(rows[1]));assert.equal(stageFor('불합격'),'불합격');assert.equal(stageFor('면접 진행'),'면접예정');assert.equal(stageFor('보류'),'기타');
+});
+test('enrichment survives normalization and mutation without changing application identity',()=>{
+ const row=normalize({company:'샘플',position:'개발'}),info={url:'https://www.jobplanet.co.kr/companies/123/reviews',rating:0,reviewCount:0,note:'내가 직접 확인한 메모',state:'ok'};
+ const packed=packRecord({...row,jobplanet:info});assert.equal(packed.data.jobplanet.rating,0);assert.equal(packed.data.jobplanet.reviewCount,0);assert.equal(key(row),key(packed.data));assert.throws(()=>packRecord({...row,jobplanet:{rating:6}}));assert.throws(()=>packRecord({...row,jobplanet:{url:'https://evil.example'}}));
+});
+test('crawler permits only explicit company pages and refuses private hosts, credentials and redirects offsite',()=>{
+ assert.equal(companyUrl('https://www.jobplanet.co.kr/companies/123?x=1'),'https://www.jobplanet.co.kr/companies/123');
+ for(const url of ['http://www.jobplanet.co.kr/companies/1','https://127.0.0.1/companies/1','https://www.jobplanet.co.kr.evil.example/companies/1','https://a:b@www.jobplanet.co.kr/companies/1','https://www.jobplanet.co.kr:444/companies/1','https://www.jobplanet.co.kr/search?query=a'])assert.throws(()=>companyUrl(url));
+});
+test('public metadata parser distinguishes zero reviews from missing data and ignores arbitrary page numbers',()=>{
+ assert.deepEqual(parseCompany('<h1>샘플</h1><title>샘플 | 기업리뷰 0건, 0.0 리뷰평점</title>'),{state:'ok',name:'샘플',rating:0,reviewCount:0});
+ assert.equal(parseCompany('<h1>샘플</h1><p>2026 채용 5건</p>').state,'unavailable');
+ assert.equal(parseCompany('<script type="application/ld+json">{"aggregateRating":{"ratingValue":4.2,"reviewCount":12}}</script>').rating,4.2);
+});
+test('crawler treats denied access differently from absent company pages',async()=>{
+ const original=globalThis.fetch;try{
+ for(const [status,state] of [[403,'blocked'],[429,'blocked'],[404,'missing'],[500,'unavailable']]){globalThis.fetch=async()=>new Response('',{status});assert.equal((await crawlCompany('https://www.jobplanet.co.kr/companies/123')).state,state);}
+ globalThis.fetch=async()=>new Response('',{status:302,headers:{location:'https://evil.example'}});await assert.rejects(()=>crawlCompany('https://www.jobplanet.co.kr/companies/123'));
+ }finally{globalThis.fetch=original;}
+});

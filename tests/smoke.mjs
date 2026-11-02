@@ -7,6 +7,7 @@ try {
  let ready=false;
  for(let i=0;i<40;i++){try{const r=await fetch(base+'/login');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
  assert.ok(ready,'production server must start');
+ const board=await fetch(base+'/kanban',{redirect:'manual'});assert.equal(board.status,307);
  const protectedPage=await fetch(base,{redirect:'manual'});assert.equal(protectedPage.status,307);assert.equal(new URL(protectedPage.headers.get('location'),base).pathname,'/login');
  const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','Kakao로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
  assert.ok(!html.includes('Supabase 연결 설정이 필요합니다'),'project must be configured');
@@ -19,5 +20,6 @@ try {
  const anonymousDelete=await fetch(base+'/api/account',{method:'DELETE',headers:{Origin:base,'Content-Type':'application/json','X-Job-Ledger':'1'},body:JSON.stringify({expectedUserId:'not-a-user',confirmation:'탈퇴'})});assert.equal(anonymousDelete.status,401);
  const deletedNotice=await fetch(base+'/login?deleted=1');assert.ok((await deletedNotice.text()).includes('회원 탈퇴가 완료되었습니다.'));
  for(const path of ['/fixtures/saramin.html','/fixtures/wanted.html'])assert.equal((await fetch(base+path)).status,200);
+ const anonymousLookup=await fetch(base+'/api/jobplanet',{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-Job-Ledger':'1'},body:JSON.stringify({url:'https://www.jobplanet.co.kr/companies/123'})});assert.equal(anonymousLookup.status,401);
  console.log('Auth smoke passed: protected dashboard, login UI, invalid callback, unauthenticated API rejection, cross-origin rejection, fixtures.');
 }finally{child.kill();}

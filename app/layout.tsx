@@ -1,3 +1,19 @@
-import './style.css';
-export const metadata = { title: '지원 기록장' };
-export default function Layout({children}: {children: React.ReactNode}) { return <html lang="ko"><body>{children}</body></html> }
+import "./style.css";
+import localFont from "next/font/local";
+const pretendard = localFont({
+  src: "../public/fonts/PretendardVariable.woff2",
+  weight: "100 900",
+  display: "swap",
+  variable: "--font-pretendard",
+});
+export const metadata = {
+  title: "지원 기록장 · Job Ledger",
+  description: "지원부터 합격까지, 나의 커리어를 차곡차곡.",
+};
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="ko" className={pretendard.variable}>
+      <body>{children}</body>
+    </html>
+  );
+}

@@ -1,0 +1,8 @@
+import type { Row } from "../shared/core.mjs";
+export const stages: string[];
+export function companyKey(name: string): string;
+export function groupCompanies<T extends Row>(
+  rows: T[],
+): { id: string; name: string; rows: T[] }[];
+export function stageFor(status: string): string;
+export function jobplanetSearch(company: string): string;
