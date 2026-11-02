@@ -128,7 +128,7 @@ export default async function LoginPage({
           </section>
         </div>
         <footer className="flex justify-between py-2 text-[10px] text-muted-foreground">
-          <span>© {new Date().getFullYear()} Job Ledger</span>
+          <span>© {new Date().getFullYear()} BootDa, Good Job</span>
           <span>Every application is a new possibility.</span>
         </footer>
       </div>

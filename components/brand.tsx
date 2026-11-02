@@ -9,9 +9,9 @@ export function Brand() {
         <Layers2 className="size-4" />
       </span>
       <span>
-        지원 기록장
+        붙다-굿잡
         <span className="ml-2 text-xs font-normal tracking-normal text-muted-foreground">
-          job ledger
+          BootDa, Good Job
         </span>
       </span>
     </a>

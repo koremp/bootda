@@ -7,7 +7,7 @@ const pretendard = localFont({
   variable: "--font-pretendard",
 });
 export const metadata = {
-  title: "지원 기록장 · Job Ledger",
+  title: "붙다-굿잡 · BootDa, Good Job",
   description: "지원부터 합격까지, 나의 커리어를 차곡차곡.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

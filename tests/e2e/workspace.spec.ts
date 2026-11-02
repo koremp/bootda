@@ -284,7 +284,7 @@ test("Jobplanet page has an in-page confirmation button for the bound company", 
   ).toBeVisible();
   await page.getByRole("button", { name: "이 기업 페이지 연결하기" }).click();
   await expect(page.getByRole("status")).toContainText(
-    "연결 완료 · 지원 기록장에서 기업 정보를 확인해주세요.",
+    "연결 완료 · 붙다-굿잡에서 기업 정보를 확인해주세요.",
   );
 });
 
