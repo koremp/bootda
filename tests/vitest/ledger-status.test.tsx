@@ -149,3 +149,57 @@ it("sorts the table by stage in both directions while editing the correct record
   expect(companies()[0]).toContain("가회사");
   expect(companies()[2]).toContain("나회사");
 });
+
+it("cycles header sorting and keeps the status menu in sync", () => {
+  render(<Ledger userId="test" />);
+  const companies = () =>
+    within(screen.getByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+  const header = screen.getByRole("button", { name: "지원 상태" });
+  fireEvent.click(header);
+  expect(companies()[0]).toContain("나회사");
+  expect(header.closest("th")).toHaveAttribute("aria-sort", "ascending");
+  expect(screen.getByLabelText("지원 상태 정렬")).toHaveValue("asc");
+  fireEvent.click(header);
+  expect(companies()[0]).toContain("가회사");
+  expect(header.closest("th")).toHaveAttribute("aria-sort", "descending");
+  fireEvent.click(header);
+  expect(companies()[1]).toContain("나회사");
+  expect(screen.getByLabelText("지원 상태 정렬")).toHaveValue("default");
+  fireEvent.click(screen.getByRole("button", { name: "회사 / 직무" }));
+  expect(companies()[0]).toContain("가회사");
+  fireEvent.click(screen.getByRole("button", { name: "회사 / 직무" }));
+  expect(companies()[0]).toContain("다회사");
+  expect(mock.save).not.toHaveBeenCalled();
+});
+
+it("sorts dates in both directions with missing dates last and edits the original row", () => {
+  const original = mock.rows.map((row) => row.appliedAt);
+  mock.rows[0].appliedAt = "2026-11-02";
+  mock.rows[2].appliedAt = "2026-10-01";
+  try {
+    render(<Ledger userId="test" />);
+    const companies = () =>
+      within(screen.getByRole("table"))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent);
+    fireEvent.click(screen.getByRole("button", { name: "지원일" }));
+    expect(companies()[0]).toContain("다회사");
+    expect(companies()[2]).toContain("나회사");
+    fireEvent.change(screen.getByLabelText("다회사 지원 상태"), {
+      target: { value: "서류통과" },
+    });
+    expect(mock.save.mock.calls[0][0][2].status).toBe("서류통과");
+    expect(mock.save.mock.calls[0][0][0]).toEqual(mock.rows[0]);
+    fireEvent.click(screen.getByRole("button", { name: "지원일" }));
+    expect(companies()[0]).toContain("가회사");
+    expect(companies()[2]).toContain("나회사");
+  } finally {
+    mock.rows.forEach((row, index) => {
+      row.appliedAt = original[index];
+    });
+  }
+});

@@ -53,6 +53,9 @@ import {
   Check,
   GripVertical,
   Loader2,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { debounce, throttle } from "@/lib/timing";
@@ -70,6 +73,8 @@ const labels: Record<string, string> = {
   url: "공고 URL",
   notes: "메모",
 };
+type SortField = "company" | "appliedAt" | "status" | "notes";
+type Sort = { field: SortField; direction: "asc" | "desc" } | null;
 const statusColors: Record<string, string> = {
   지원완료: "bg-stone-100 text-stone-600",
   서류통과: "bg-sky-50 text-sky-700",
@@ -239,7 +244,7 @@ export default function Ledger({
   useEffect(() => () => searchUpdate.current.cancel(), []);
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState(""),
-    [statusSort, setStatusSort] = useState("default"),
+    [sort, setSort] = useState<Sort>(null),
     [bulkStatus, setBulkStatus] = useState(""),
     [tab, setTab] = useState<"records" | "companies">("records"),
     [changes, setChanges] = useState<Change[]>([]),
@@ -281,13 +286,68 @@ export default function Ledger({
     ...stages,
     ...(rows.some((r) => stageFor(r.status) === "기타") ? ["기타"] : []),
   ];
-  if (statusSort !== "default") {
+  const statusSort = sort?.field === "status" ? sort.direction : "default";
+  function toggleSort(field: SortField) {
+    setSort((current) =>
+      current?.field !== field
+        ? { field, direction: "asc" }
+        : current.direction === "asc"
+          ? { field, direction: "desc" }
+          : null,
+    );
+  }
+  function sortHeader(field: SortField, label: string) {
+    const direction = sort?.field === field ? sort.direction : null;
+    const Icon =
+      direction === "asc"
+        ? ArrowUp
+        : direction === "desc"
+          ? ArrowDown
+          : ArrowUpDown;
+    return (
+      <TableHead
+        aria-sort={
+          direction === "asc"
+            ? "ascending"
+            : direction === "desc"
+              ? "descending"
+              : "none"
+        }
+      >
+        <button
+          type="button"
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-sm py-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring",
+            direction && "text-primary",
+          )}
+          onClick={() => toggleSort(field)}
+          title={`${label}: ${direction === "asc" ? "내림차순 정렬" : direction === "desc" ? "기본 정렬로 복원" : "오름차순 정렬"}`}
+        >
+          {label}
+          <Icon aria-hidden="true" className="size-3.5" />
+        </button>
+      </TableHead>
+    );
+  }
+  if (sort) {
     const order = [...stages, "기타"];
     visible.sort((a, b) => {
+      const left = a.r[sort.field].trim(),
+        right = b.r[sort.field].trim();
+      if (!left || !right) return (left ? -1 : right ? 1 : 0) || a.i - b.i;
       const difference =
-        order.indexOf(stageFor(a.r.status)) -
-        order.indexOf(stageFor(b.r.status));
-      return (statusSort === "asc" ? difference : -difference) || a.i - b.i;
+        sort.field === "status"
+          ? order.indexOf(stageFor(left)) - order.indexOf(stageFor(right))
+          : left.localeCompare(right, "ko", {
+              numeric: true,
+              sensitivity: "base",
+            }) ||
+            (sort.field === "company"
+              ? a.r.position.localeCompare(b.r.position, "ko", {
+                  numeric: true,
+                })
+              : 0);
+      return (sort.direction === "asc" ? difference : -difference) || a.i - b.i;
     });
     if (statusSort === "desc") columns.reverse();
   }
@@ -591,7 +651,16 @@ export default function Ledger({
               aria-label="지원 상태 정렬"
               className="native-select"
               value={statusSort}
-              onChange={(e) => setStatusSort(e.target.value)}
+              onChange={(e) =>
+                setSort(
+                  e.target.value === "default"
+                    ? null
+                    : {
+                        field: "status",
+                        direction: e.target.value as "asc" | "desc",
+                      },
+                )
+              }
             >
               <option value="default">기본 정렬</option>
               <option value="asc">지원 상태 오름차순</option>
@@ -1035,11 +1104,11 @@ export default function Ledger({
                       }
                     />
                   </TableHead>
-                  <TableHead>회사 / 직무</TableHead>
-                  <TableHead>지원일</TableHead>
-                  <TableHead>지원 상태</TableHead>
+                  {sortHeader("company", "회사 / 직무")}
+                  {sortHeader("appliedAt", "지원일")}
+                  {sortHeader("status", "지원 상태")}
                   <TableHead>기업 정보</TableHead>
-                  <TableHead>메모 / 이력</TableHead>
+                  {sortHeader("notes", "메모 / 이력")}
                   <TableHead className="w-20">관리</TableHead>
                 </TableRow>
               </TableHeader>
