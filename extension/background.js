@@ -143,7 +143,7 @@ if(chrome.runtime.onStartup)chrome.runtime.onStartup.addListener(()=>syncSerial(
 async function handleCompanyLink(message,sender){
  const senderUrl=new URL(sender.tab?.url||'about:blank');
  if(message.type==='startJobplanetLink'){
-  if(!syncOrigins.includes(senderUrl.origin))throw Error('지원 기록장 웹앱에서 시작해주세요.');
+  if(!syncOrigins.includes(senderUrl.origin))throw Error('붙다-굿잡 웹앱에서 시작해주세요.');
   const company=String(message.company||'').normalize('NFKC').trim();if(!company||company.length>100)throw Error('회사명을 확인해주세요.');
   const account=await appRequest({origin:senderUrl.origin},'/api/account');if(!account.userId)throw Error('웹앱에 로그인하세요.');
   const tab=await chrome.tabs.create({url:'about:blank'});
@@ -156,7 +156,7 @@ async function handleCompanyLink(message,sender){
  if(senderUrl.origin!=='https://www.jobplanet.co.kr')throw Error('잡플래닛 페이지에서만 연결할 수 있습니다.');
  const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
  const context=jobplanetLinks[String(sender.tab?.id)]||jobplanetLinks[String(sender.tab?.openerTabId)];
- if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('지원 기록장에서 회사명을 우클릭해 검색을 시작해주세요.');
+ if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('붙다-굿잡에서 회사명을 우클릭해 검색을 시작해주세요.');
  if(!jobplanetLinks[String(sender.tab.id)]){jobplanetLinks[String(sender.tab.id)]={...context};await chrome.storage.session.set({jobplanetLinks});}
  if(message.type==='jobplanetLinkContext')return {ok:true,company:context.company};
  if(!/^\/companies\/\d+(?:\/|$)/.test(senderUrl.pathname))throw Error('검색 결과에서 정확한 기업 페이지를 먼저 열어주세요.');
