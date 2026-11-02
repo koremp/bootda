@@ -11,7 +11,8 @@ try {
  assert.ok(ready,'production server must start');
  const board=await fetch(base+'/kanban',{redirect:'manual'});assert.equal(board.status,307);
  const protectedPage=await fetch(base,{redirect:'manual'});assert.equal(protectedPage.status,307);assert.equal(new URL(protectedPage.headers.get('location'),base).pathname,'/login');
- const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','Kakao로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
+ const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
+ assert.ok(!html.includes('Kakao로 계속하기'));assert.ok(!html.includes('카카오로 계속하기'));
  assert.ok(!html.includes('Supabase 연결 설정이 필요합니다'),'project must be configured');
  const callback=await fetch(base+'/auth/callback?next=https://evil.example',{redirect:'manual'});assert.equal(callback.status,307);assert.equal(new URL(callback.headers.get('location'),base).pathname,'/login');assert.equal(new URL(callback.headers.get('location'),base).origin,base);
  const confirmation=await fetch(base+'/auth/confirm?token_hash=fake&type=recovery',{redirect:'manual'});assert.equal(new URL(confirmation.headers.get('location'),base).pathname,'/login');

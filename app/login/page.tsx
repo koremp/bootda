@@ -111,7 +111,7 @@ export default async function LoginPage({
             <p className="mb-8 mt-3 text-sm leading-6 text-muted-foreground">
               지원 기록을 한곳에.
               <br />
-              Google, Kakao 또는 이메일로 로그인하세요.
+              Google 또는 이메일로 로그인하세요.
             </p>
             {params.deleted === "1" && (
               <p role="status" className="mb-4 rounded-lg bg-muted p-3 text-sm">

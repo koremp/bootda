@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { createClient } from "../../lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowRight, Loader2, MessageCircle } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { oauthOptions } from "../../lib/oauth-options.mjs";
 export default function LoginForm({
   configured,
@@ -19,7 +19,7 @@ export default function LoginForm({
     ),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState("");
-  async function oauth(provider: "google" | "kakao") {
+  async function oauth(provider: "google") {
     setBusy(true);
     setMessage("");
     try {
@@ -108,14 +108,6 @@ export default function LoginForm({
             />
           </svg>
           Google로 계속하기
-        </Button>
-        <Button
-          className="h-12 border-0 bg-[#fee500] text-[#191919] hover:bg-[#f4dc00]"
-          disabled={!configured || busy}
-          onClick={() => void oauth("kakao")}
-        >
-          <MessageCircle className="size-4 fill-current" />
-          Kakao로 계속하기
         </Button>
       </div>
       <div className="my-7 flex items-center gap-4">
