@@ -39,7 +39,7 @@ async function collect(tabId){
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(sender.id!==chrome.runtime.id)return;
- if(['connectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
+ if(['connectSync','checkSyncAccount','disconnectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(message.type==='navigationPing'){respond({ok:true,version:chrome.runtime.getManifest().version});return;}
  if(message.type!=='startNavigation'&&message.type!=='stopNavigation')return;
  serial(async()=>{
@@ -100,16 +100,31 @@ async function processOutbox(){
  return {ok:true,result:lastResult};
 }
 async function handleSyncMessage(message){
+ if(message.type==='checkSyncAccount'){
+  if(!syncOrigins.includes(message.origin))throw Error('허용되지 않은 웹앱 주소입니다.');
+  const account=await appRequest({origin:message.origin},'/api/account');
+  if(!account.userId)throw Error('웹앱에 로그인하세요.');
+  return {ok:true,userId:account.userId,email:account.email};
+ }
+ if(message.type==='disconnectSync'){
+  await chrome.storage.local.remove('syncConnection');
+  await chrome.storage.local.set({syncState:{message:'계정 연결 해제됨 · 저장 기록과 전송 대기 내역은 보존됩니다.',at:Date.now()}});
+  return {ok:true};
+ }
+
  if(message.type==='connectSync'){
   if(!syncOrigins.includes(message.origin))throw Error('허용되지 않은 웹앱 주소입니다.');
   const account=await appRequest({origin:message.origin},'/api/account');
   if(!account.userId)throw Error('웹앱에 로그인하세요.');
+  if(message.expectedUserId&&message.expectedUserId!==account.userId)throw Error('로그인 계정이 변경되었습니다. 다시 확인해주세요.');
   await chrome.storage.local.set({syncConnection:{origin:message.origin,userId:account.userId,email:account.email},syncState:{message:'계정 연결됨 · 다음 승인 저장부터 자동 동기화됩니다.',at:Date.now()}});
   await chrome.alarms.create('syncRetry',{periodInMinutes:1});
   await processOutbox();return {ok:true};
  }
  if(message.type==='retrySync')return processOutbox();
  const {syncConnection:connection,syncOutbox:outbox=[],records:saved=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox','records']);
+ if(message.expectedOrigin&&connection?.origin!==message.expectedOrigin)throw Error('연결 주소가 변경되었습니다. 다시 확인해주세요.');
+ if(message.expectedUserId&&connection?.userId!==message.expectedUserId)throw Error('연결 계정이 변경되었습니다. 다시 확인해주세요.');
  if(!connection)throw Error('로컬 저장됨. 자동 동기화를 사용하려면 웹앱 계정을 먼저 연결하세요.');
  const records=message.type==='syncSaved'?saved:message.records;
  if(!Array.isArray(records)||!records.length||records.length>5000)throw Error('동기화할 기록은 1~5,000건이어야 합니다.');

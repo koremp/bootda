@@ -5,9 +5,7 @@ export function parseCompany(html: string): {
   rating?: number;
   reviewCount?: number;
 };
-export function crawlCompany(
-  value: string,
-): Promise<{
+export function crawlCompany(value: string): Promise<{
   state: string;
   name?: string;
   url?: string;
@@ -15,3 +13,18 @@ export function crawlCompany(
   reviewCount?: number;
   checkedAt?: string;
 }>;
+
+export type DiscoveryResult = {
+  state: string;
+  url?: string;
+  name?: string;
+  rating?: number;
+  reviewCount?: number;
+  checkedAt?: string;
+  matched?: boolean;
+  candidates?: { name: string; url: string }[];
+};
+export function parseCompanyCandidates(
+  html: string,
+): { name: string; url: string }[];
+export function resolveCompany(company: string): Promise<DiscoveryResult>;

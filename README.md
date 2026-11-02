@@ -1,3 +1,29 @@
+## 개발 도구와 검증
+
+패키지 관리자: **pnpm 9.15.9** (`packageManager` 및 `pnpm-lock.yaml`). Node.js 24 환경에서 검증했습니다.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm test             # 수집기·CSV·동기화 회귀 테스트
+pnpm test:unit        # Vitest + React Testing Library
+pnpm test:ui          # React 기록 관리 통합 검증
+pnpm exec playwright install chromium
+pnpm test:e2e         # Playwright: desktop + mobile Chromium
+pnpm typecheck
+pnpm build
+node tests/smoke.mjs  # 실제 운영 빌드의 인증/API HTTP 검증
+```
+
+E2E는 `tests/e2e-app`의 격리된 Next.js 앱에서 실제 제품 컴포넌트를 실행하고 API 응답만 모의합니다. 실제 사용자 계정이나 운영 DB를 수정하지 않으며, 이 테스트 앱의 페이지는 운영 사이트에 배포되지 않습니다. Playwright 실패 화면·trace는 `test-results/`, HTML 보고서는 `playwright-report/`에 생성됩니다.
+
+- 검색 300ms debounce, 새로고침 1초 throttle, 기업 조회 1.2초 간격 직렬 처리 및 서버 측 1초 요청 제한.
+- 기업 자동 연결은 회사명 정규화 후 정확히 하나의 결과와 일치할 때만 확정합니다. 후보가 여러 개면 직접 선택합니다. 403·429는 차단으로 안내하고 자동 처리를 중지합니다.
+- 삭제는 앱 내부 모달에서 재확인하며, 저장 중 스피너와 중복 요청 방지를 제공합니다.
+- Chrome 확장 v1.6.0: **계정 연결 관리**를 누르면 새 탭에서 웹앱 열기 → 로그인 계정 확인 → 연결을 진행합니다. 토큰을 확장에 복사하지 않습니다.
+- 사람인 수집: 실제 공고 링크가 있으면 `rec_idx`를 보존하고 추적 파라미터를 제거합니다. 링크가 없는 확인서는 URL을 추측하지 않습니다. 기존 빈 공고 링크는 재수집 시 채우며 직접 입력한 링크·메모·상태는 유지합니다.
+- 기존 DB의 링크 보완 함수는 `supabase/migrations/20261102062916_import_posting_links.sql`이며 현재 원격 프로젝트에 적용했습니다. 새 환경은 `supabase/schema.sql` 전체 스냅샷을 사용하세요.
+
 # 지원 기록장 · Job Ledger
 
 운영 사이트: https://job-ledger-psi.vercel.app
@@ -12,7 +38,7 @@
 - 잡플래닛 수집: 정확한 기업 페이지 URL을 연결한 뒤 공개 페이지의 평점·리뷰 수를 조회합니다. 검색 목록·로그인·유료 리뷰 본문은 수집하지 않습니다. 현재 네트워크의 실 요청은 HTTP 403으로 차단되었으며, 실데이터 수집 성공은 확인되지 않았습니다. 접근 차단, 페이지 없음(404/410), 정보 확인 불가를 구분합니다. 원문 열람과 수동 입력을 지원합니다.
 - 기업 정보는 기존 사용자별 JSONB 기록에 저장하므로 별도 DB 스키마 변경은 없습니다. CSV는 기존 8개 데이터 열을 유지하며 기업 정보와 변경 이력을 포함하지 않습니다.
 
-검증: `npm test`, `npm run test:ui`, `npm run typecheck`, `npm run build`, `node tests/smoke.mjs`.
+검증: `pnpm test`, `ppnpm test:ui`, `pnpm typecheck`, `pnpm build`, `node tests/smoke.mjs`.
 
 아래는 초기 버전부터의 기능·설정 이력입니다.
 
@@ -26,23 +52,23 @@ Chrome Manifest V3 확장 + Next.js App Router / TypeScript 웹앱. 실제 사�
 
 ## 실행
 
-Node.js 20.9 이상과 npm, Chrome을 설치하세요. 이 디렉터리에서:
+Node.js 24와 pnpm 9.15.9, Chrome을 설치하세요. 이 디렉터리에서:
 
 ```powershell
-npm ci
-npm run dev
+ppnpm install --frozen-lockfile
+pnpm dev
 ```
 
-http://127.0.0.1:3000 접속. lock 파일이 없는 소스라면 최초 한 번 `npm install`을 사용하세요.
+http://127.0.0.1:3000 접속. lock 파일이 없는 소스라면 최초 한 번 `pnpm install`을 사용하세요.
 
 ```powershell
-npm test
-npm run typecheck
-npm run build
-npm start
+pnpm test
+pnpm typecheck
+pnpm build
+pnpm start
 ```
 
-dev와 start는 동시에 같은 포트로 실행하지 마세요. 기본 서버는 127.0.0.1에만 바인딩됩니다. `npm run build`는 운영 빌드를 생성하며 `npm start`는 이를 실행합니다.
+dev와 start는 동시에 같은 포트로 실행하지 마세요. 기본 서버는 127.0.0.1에만 바인딩됩니다. `pnpm build`는 운영 빌드를 생성하며 `pnpm start`는 이를 실행합니다.
 
 ## Chrome 확장 설치 및 데모
 
@@ -80,7 +106,7 @@ JSON 전달은 사용자가 파일을 옮기는 방식입니다. 확장 저장�
 
 ## 검증 범위
 
-`npm test`는 중복 방지, 상태 이력/메모 보존, ID fallback, CSV와 수식 방어, fixture별 DOM 파서, 숨김/화면 밖 제외, 원티드 실제 호스트 차단, 사람인 제공 구조·날짜 변환·유사 도메인 차단을 검사합니다. DOM 테스트의 레이아웃은 jsdom에서 모의합니다. 실제 Chrome 확장 권한/파일 다운로드 UX는 위 수동 데모 순서로 확인해야 합니다.
+`pnpm test`는 중복 방지, 상태 이력/메모 보존, ID fallback, CSV와 수식 방어, fixture별 DOM 파서, 숨김/화면 밖 제외, 원티드 실제 호스트 차단, 사람인 제공 구조·날짜 변환·유사 도메인 차단을 검사합니다. DOM 테스트의 레이아웃은 jsdom에서 모의합니다. 실제 Chrome 확장 권한/파일 다운로드 UX는 위 수동 데모 순서로 확인해야 합니다.
 
 구현 참고: [Next.js 설치](https://nextjs.org/docs/app/getting-started/installation), [Chrome 권한](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions).
 

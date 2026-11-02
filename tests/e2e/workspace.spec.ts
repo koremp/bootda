@@ -1,0 +1,217 @@
+import { readFile } from "node:fs/promises";
+import { test, expect, type Page } from "@playwright/test";
+async function mockApi(page: Page) {
+  let rows = [
+    {
+      source: "saramin",
+      applicationId: "1",
+      company: "샘플기업",
+      position: "프론트엔드",
+      appliedAt: "2026-11-02",
+      status: "지원완료",
+      url: "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=123",
+      notes: "",
+      history: [],
+      dbKey: "a".repeat(64),
+      revision: 1,
+    },
+    {
+      source: "saramin",
+      applicationId: "2",
+      company: "샘플기업",
+      position: "백엔드",
+      appliedAt: "2026-11-01",
+      status: "면접예정",
+      url: "",
+      notes: "",
+      history: [],
+      dbKey: "b".repeat(64),
+      revision: 1,
+    },
+  ];
+  await page.route("**/api/applications", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { records: rows, userId: "e2e-user" } });
+    const { records } = route.request().postDataJSON();
+    for (const action of records) {
+      if (action.op === "delete")
+        rows = rows.filter((r) => r.dbKey !== action.key);
+      else {
+        const old = rows.find((r) => r.dbKey === action.previousKey);
+        if (old)
+          Object.assign(old, action.data, { revision: old.revision + 1 });
+      }
+    }
+    return route.fulfill({ json: { result: {}, userId: "e2e-user" } });
+  });
+  await page.route("**/api/jobplanet", (route) =>
+    route.fulfill({
+      json: {
+        state: "ok",
+        matched: true,
+        url: "https://www.jobplanet.co.kr/companies/123",
+        name: "샘플기업",
+        rating: 4.1,
+        reviewCount: 20,
+      },
+    }),
+  );
+}
+test.beforeEach(async ({ page }) => mockApi(page));
+test("login form validates fields and changes signup mode", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await expect(
+    page.getByRole("button", { name: "Google로 계속하기" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("이메일", { exact: true })).toHaveAttribute(
+    "type",
+    "email",
+  );
+  await page.getByRole("button", { name: "이메일로 회원가입" }).click();
+  await expect(page.getByLabel("비밀번호")).toHaveAttribute("minlength", "8");
+});
+test("deletion requires local modal approval and supports cancellation", async ({
+  page,
+}) => {
+  let browserDialogs = 0;
+  page.on("dialog", async (dialog) => {
+    browserDialogs++;
+    await dialog.dismiss();
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "샘플기업 삭제", exact: true })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
+  ).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "샘플기업 삭제", exact: true })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "삭제하기", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
+  ).toHaveCount(1);
+  expect(browserDialogs).toBe(0);
+});
+test("kanban updates application status and automatically links the company", async ({
+  page,
+}) => {
+  await page.goto("/kanban");
+  await expect(
+    page.getByRole("heading", { name: "한눈에 보는 지원 여정." }),
+  ).toBeVisible();
+  const card = page.locator("article").filter({ hasText: "프론트엔드" });
+  await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
+  await expect(card.getByLabel("샘플기업 지원 상태")).toHaveValue("합격");
+  await expect(
+    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
+  ).toBeVisible({ timeout: 10000 });
+  await page.reload();
+  await expect(
+    page
+      .locator("article")
+      .filter({ hasText: "프론트엔드" })
+      .getByLabel("샘플기업 지원 상태"),
+  ).toHaveValue("합격");
+});
+test("search debounce filters records and posting URL retains its identifier", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "공고 보기" })).toHaveAttribute(
+    "href",
+    /rec_idx=123/,
+  );
+  await page.getByRole("textbox", { name: "검색", exact: true }).fill("백엔드");
+  await expect(
+    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByText("백엔드", { exact: true })).toBeVisible();
+});
+
+test("extension has a dedicated account connection page with guarded approval", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let state: any = { records: [], syncOutbox: [] };
+    (window as any).chrome = {
+      storage: {
+        local: { get: async () => state },
+        onChanged: { addListener: () => {} },
+      },
+      tabs: { query: async () => [], create: async () => {} },
+      runtime: {
+        sendMessage: async (message: any) => {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          if (message.type === "checkSyncAccount")
+            return {
+              ok: true,
+              userId: "e2e-account",
+              email: "e2e@example.test",
+            };
+          if (message.type === "connectSync") {
+            state = {
+              ...state,
+              syncConnection: {
+                userId: "e2e-account",
+                email: "e2e@example.test",
+                origin: message.origin,
+              },
+            };
+            return { ok: true };
+          }
+          if (message.type === "disconnectSync") {
+            delete state.syncConnection;
+            return { ok: true };
+          }
+          return { ok: true };
+        },
+      },
+    };
+  });
+  await page.route("**/extension/*", async (route) => {
+    const filename = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (
+      !["connection.html", "connection.js", "connection.css"].includes(filename)
+    )
+      return route.abort();
+    const body = await readFile(
+      new URL("../../extension/" + filename, import.meta.url),
+    );
+    return route.fulfill({
+      body,
+      contentType: filename.endsWith(".js")
+        ? "application/javascript"
+        : filename.endsWith(".css")
+          ? "text/css"
+          : "text/html",
+    });
+  });
+  await page.goto("/extension/connection.html");
+  await expect(
+    page.getByRole("heading", { name: "지원 기록을 내 계정에 연결하세요." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "확인한 계정 연결" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "로그인 계정 확인" }).click();
+  await expect(page.locator("#detected")).toContainText("e2e@example.test");
+  await page.getByRole("button", { name: "확인한 계정 연결" }).click();
+  await expect(page.locator("#connection")).toContainText("e2e@example.test");
+  await expect(
+    page.getByRole("button", { name: "로그인 계정 확인" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "연결 해제", exact: true }).click();
+  await expect(page.locator("#connection")).toContainText(
+    "아직 연결된 계정이 없습니다.",
+  );
+});

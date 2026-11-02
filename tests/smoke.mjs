@@ -1,8 +1,10 @@
-// Run after npm run build. No real accounts or OAuth consent are submitted.
+// Run after pnpm build. No real accounts or OAuth consent are submitted.
+import {createServer} from 'node:net';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
-const base='http://127.0.0.1:3107';
-const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3107'],{stdio:'ignore'});
+const reservation=createServer();await new Promise(resolve=>reservation.listen(0,'127.0.0.1',resolve));const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));
+const base='http://127.0.0.1:'+port;
+const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{stdio:'ignore'});
 try {
  let ready=false;
  for(let i=0;i<40;i++){try{const r=await fetch(base+'/login');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}

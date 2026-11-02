@@ -19,13 +19,56 @@ export default function CompanyDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const discoveryStarted = useRef(false);
   const [info, setInfo] = useState<CompanyInfo>(
       initial || { state: "unlinked" },
     ),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [candidates, setCandidates] = useState<{ name: string; url: string }[]>([]);
   useEffect(() => {
     ref.current?.showModal();
+  }, []);
+  async function discover() {
+    setBusy(true);
+    setMessage("회사명으로 기업 페이지를 찾고 있습니다…");
+    try {
+      const response = await fetch("/api/jobplanet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Job-Ledger": "1" },
+        body: JSON.stringify({ company }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.error)
+        throw Error(result.error || "자동 연결 실패");
+      setCandidates(result.candidates || []);
+      setInfo((old) => ({ ...old, ...result }));
+      setMessage(
+        result.matched
+          ? `${result.name} 기업 페이지를 자동으로 찾았습니다. 확인 후 저장해주세요.`
+          : result.state === "ambiguous"
+            ? "동일하거나 유사한 이름의 기업이 있습니다. 정확한 회사를 선택해주세요."
+            : result.state === "missing"
+              ? "일치하는 회사 페이지가 없습니다."
+              : result.state === "blocked"
+                ? "잡플래닛이 자동 조회를 차단했습니다. 회사가 없는 것으로 판단하지 않습니다."
+                : "회사 페이지를 확인하지 못했습니다. 직접 연결하거나 나중에 다시 시도해주세요.",
+      );
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "자동 연결 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (
+      !discoveryStarted.current &&
+      !initial?.url &&
+      initial?.state !== "missing"
+    ) {
+      discoveryStarted.current = true;
+      void discover();
+    }
   }, []);
   async function crawl() {
     setBusy(true);
@@ -104,6 +147,40 @@ export default function CompanyDialog({
         <ExternalLink className="size-4" />
       </a>
       <div className="space-y-5">
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={busy}
+          onClick={() => void discover()}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <Star />}회사명으로
+          자동 연결
+        </Button>
+        {candidates.map((candidate) => (
+          <Button
+            key={candidate.url}
+            variant="outline"
+            className="h-auto w-full justify-start whitespace-normal py-3"
+            disabled={busy}
+            onClick={() => {
+              setInfo((old) => ({
+                ...old,
+                url: candidate.url,
+                state: "linked",
+                rating: undefined,
+                reviewCount: undefined,
+              }));
+              setCandidates([]);
+              setMessage(
+                candidate.name +
+                  " 기업을 선택했습니다. 공개 통계를 조회하거나 저장해주세요.",
+              );
+            }}
+          >
+            {candidate.name}
+            <ExternalLink className="ml-auto" />
+          </Button>
+        ))}
         <label className="grid gap-2 text-xs font-medium">
           잡플래닛 기업 페이지 주소
           <Input

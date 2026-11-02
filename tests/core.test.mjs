@@ -9,3 +9,8 @@ test('identity includes source and distinguishes repeat application dates withou
 test('CSV handles Korean, quotes, multiline, commas and rejects malformed data',()=>{const r={...row,notes:'메모, "인용"\n다음 줄'};assert.deepEqual(parseCSV(toCSV([r])),[r]);assert.throws(()=>parseCSV('"unclosed'));assert.throws(()=>parseCSV('company,position\na,b'));assert.throws(()=>normalize({...row,url:'javascript:alert(1)'}));});
 test('spreadsheet formula injection is escaped on export',()=>{assert.match(toCSV([{...row,company:'=1+1'}]),/'=1\+1/);});
 test('extension and app use identical core logic',()=>{assert.equal(readFileSync(new URL('../shared/core.mjs',import.meta.url),'utf8'),readFileSync(new URL('../extension/core.mjs',import.meta.url),'utf8'));});
+
+test('posting identifier survives JSON/CSV normalization and link-only imports preserve notes and history',()=>{
+ const url='https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=123&utm_source=tracking#top';const incoming=normalize({...row,url});assert.equal(incoming.url,'https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=123');assert.equal(parseCSV(toCSV([incoming]))[0].url,incoming.url);
+ const existing={...row,url:'',notes:'내 메모',history:[]};const changes=preview([existing],[incoming]);assert.equal(changes[0].kind,'changed');const saved=merge([existing],changes)[0];assert.equal(saved.url,incoming.url);assert.equal(saved.notes,'내 메모');assert.deepEqual(saved.history,[]);assert.equal(preview([saved],[{...incoming,url:incoming.url.replace('123','456')}])[0].kind,'same');
+});

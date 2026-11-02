@@ -73,16 +73,16 @@ Supabase Authentication에서 Email 제공자와 이메일 인증 정책을 설�
 ## 실행 및 검증
 
 ```powershell
-npm ci
-npm run dev
+ppnpm install --frozen-lockfile
+pnpm dev
 ```
 
 http://127.0.0.1:3000 접속. Google/Kakao 설정을 마친 뒤 실제 OAuth 동의와 복귀, 이메일 가입/인증/로그인, 로그아웃을 각각 확인하세요.
 
 ```powershell
-npm test
-npm run typecheck
-npm run build
+pnpm test
+pnpm typecheck
+pnpm build
 node tests/smoke.mjs
 node --env-file=.env.local tests/auth-settings.mjs
 ```

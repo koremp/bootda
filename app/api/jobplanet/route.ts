@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { validWriteOrigin } from "@/lib/application-input.mjs";
-import { crawlCompany } from "@/lib/jobplanet.mjs";
+import { crawlCompany, resolveCompany } from "@/lib/jobplanet.mjs";
 export const runtime = "nodejs";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -17,14 +17,16 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return json({ error: "로그인이 필요합니다." }, 401);
   const now = Date.now();
-  for (const [id, at] of requests) if (now - at > 10000) requests.delete(id);
+  for (const [id, at] of requests) if (now - at > 1000) requests.delete(id);
   if (requests.has(user.id))
     return json({ error: "잠시 후 다시 조회해주세요." }, 429);
   requests.set(user.id, now);
   try {
     const raw = await request.text();
     if (raw.length > 2000) return json({ error: "주소가 너무 깁니다." }, 400);
-    const { url } = JSON.parse(raw);
+    const { url, company } = JSON.parse(raw);
+    if (typeof company === "string")
+      return json(await resolveCompany(company.trim()));
     if (typeof url !== "string")
       return json({ error: "기업 페이지 주소를 입력하세요." }, 400);
     return json(await crawlCompany(url));

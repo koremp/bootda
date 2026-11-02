@@ -55,6 +55,9 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { debounce, throttle } from "@/lib/timing";
+import { useCompanyLinks } from "./use-company-links";
+import DeleteRecordsDialog from "./delete-records-dialog";
 import CompanyDialog from "./company-dialog";
 const labels: Record<string, string> = {
   source: "출처",
@@ -180,8 +183,22 @@ export default function Ledger({
   userId: string;
   board?: boolean;
 }) {
-  const { rows, ready, saving, error, setError, save, importRows, refresh } =
-    useCloudLedger(userId);
+  const {
+    rows,
+    ready,
+    saving,
+    refreshing,
+    error,
+    setError,
+    save,
+    importRows,
+    refresh,
+  } = useCloudLedger(userId);
+  const [searchInput, setSearchInput] = useState("");
+  const searchUpdate = useRef(
+    debounce((value: string) => setQuery(value), 300),
+  );
+  useEffect(() => () => searchUpdate.current.cancel(), []);
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState(""),
     [tab, setTab] = useState<"records" | "companies">("records"),
@@ -190,7 +207,11 @@ export default function Ledger({
     [checked, setChecked] = useState<string[]>([]),
     [editor, setEditor] = useState<{ row: Row; index: number } | null>(null),
     [company, setCompany] = useState<string | null>(null),
-    [dropTarget, setDropTarget] = useState("");
+    [dropTarget, setDropTarget] = useState(""),
+    [pendingDelete, setPendingDelete] = useState<{
+      ids: string[];
+      versions: string;
+    } | null>(null);
   useEffect(() => {
     if (
       !board &&
@@ -198,6 +219,12 @@ export default function Ledger({
     )
       setTab("companies");
   }, [board]);
+  const refreshLatest = useRef(refresh);
+  refreshLatest.current = refresh;
+  const throttledRefresh = useRef(
+    throttle(() => void refreshLatest.current(), 1000),
+  ).current;
+  const autoLinks = useCompanyLinks(rows, ready, saving, save);
   const groups = groupCompanies(rows),
     companyGroups = new Map(groups.map((g) => [g.id, g]));
   const visible = rows
@@ -254,15 +281,16 @@ export default function Ledger({
       return false;
     }
   }
-  async function remove(ids: string[]) {
-    if (
-      !ids.length ||
-      !confirm(
-        `지원 기록 ${ids.length}건을 삭제할까요? 삭제 후 복구할 수 없습니다.`,
-      )
-    )
-      return;
-    if (await save(rows.filter((r) => !ids.includes(key(r))))) setChecked([]);
+  function remove(ids: string[]) {
+    if (!ids.length || saving) return;
+    setPendingDelete({
+      ids: [...ids],
+      versions: JSON.stringify(
+        rows
+          .filter((r) => ids.includes(key(r)))
+          .map((r) => [key(r), r.revision]),
+      ),
+    });
   }
   function legacy() {
     try {
@@ -425,6 +453,7 @@ export default function Ledger({
               error ? "bg-red-400" : ready ? "bg-emerald-500" : "bg-amber-400",
             )}
           />
+          {saving && <Loader2 className="size-3 animate-spin" />}
           {saving
             ? "변경사항 저장 중…"
             : ready
@@ -434,13 +463,33 @@ export default function Ledger({
             variant="ghost"
             size="icon-xs"
             aria-label="기록 새로고침"
-            disabled={saving}
-            onClick={() => void refresh()}
+            disabled={saving || refreshing}
+            onClick={() => throttledRefresh()}
           >
-            <RefreshCw className={cn("size-3", saving && "animate-spin")} />
+            <RefreshCw
+              className={cn("size-3", (saving || refreshing) && "animate-spin")}
+            />
           </Button>
         </div>
       </div>
+      {autoLinks.status && (
+        <div
+          role="status"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-white px-4 py-3 text-xs text-muted-foreground"
+        >
+          {autoLinks.loading && <Loader2 className="size-3.5 animate-spin" />}
+          <span className="flex-1">{autoLinks.status}</span>
+          {autoLinks.paused ? (
+            <Button variant="ghost" size="xs" onClick={autoLinks.retry}>
+              자동 연결 재시도
+            </Button>
+          ) : (
+            <Button variant="ghost" size="xs" onClick={autoLinks.pause}>
+              일시 중지
+            </Button>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="error mb-5">
           {error}
@@ -455,8 +504,11 @@ export default function Ledger({
                 className="w-60 bg-white pl-9"
                 aria-label="검색"
                 placeholder="회사, 직무, 메모 검색"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  searchUpdate.current(e.target.value);
+                }}
               />
             </div>
             <select
@@ -535,7 +587,10 @@ export default function Ledger({
                       (
                         {
                           new: "신규",
-                          changed: "상태 변경",
+                          changed:
+                            c.old?.status === c.row.status
+                              ? "공고 링크 추가"
+                              : "상태 변경",
                           same: "동일",
                           duplicate: "동일 지원 중복",
                         } as Record<string, string>
@@ -1065,6 +1120,25 @@ export default function Ledger({
           </Button>
         </footer>
       </fieldset>
+      {pendingDelete && (
+        <DeleteRecordsDialog
+          count={pendingDelete.ids.length}
+          onClose={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            const current = JSON.stringify(
+              rows
+                .filter((r) => pendingDelete.ids.includes(key(r)))
+                .map((r) => [key(r), r.revision]),
+            );
+            if (current !== pendingDelete.versions) return false;
+            const ok = await save(
+              rows.filter((r) => !pendingDelete.ids.includes(key(r))),
+            );
+            if (ok) setChecked([]);
+            return ok;
+          }}
+        />
+      )}
       {editor && (
         <RecordEditor
           row={editor.row}

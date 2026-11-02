@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 function setup(webOrigin='http://127.0.0.1:3000'){
  const state={},listeners={},sent=[];let loggedIn='user-a',offline=false;
- const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values))}},tabs:{query:async()=>offline?[]:[{id:7,url:webOrigin+'/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test'}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
+ const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values)),remove:async name=>{delete state[name]}}},tabs:{query:async()=>offline?[]:[{id:7,url:webOrigin+'/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test'}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
  vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8'),{chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID}});
  return {state,sent,listeners,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
@@ -36,5 +36,8 @@ test('production origin connects and syncs while lookalike domains are rejected'
  }
  const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
  assert.ok(manifest.host_permissions.includes(productionOrigin+'/*'));
- assert.ok(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8').includes('value="'+productionOrigin+'"'));
+ assert.ok(readFileSync(new URL('../extension/connection.html',import.meta.url),'utf8').includes('value="'+productionOrigin+'"'));
 });
+
+test('connection page account checks do not bind or upload, and stale account approval is rejected',async()=>{const t=setup();const result=await t.send({type:'checkSyncAccount',origin});assert.equal(result.userId,'user-a');assert.equal(t.state.syncConnection,undefined);assert.equal(t.sent.length,0);t.setUser('user-b');assert.match((await t.send({type:'connectSync',origin,expectedUserId:'user-a'})).error,/変更|변경/);assert.equal(t.state.syncConnection,undefined);});
+test('disconnect preserves local records and per-account queued batches',async()=>{const t=setup();await t.send({type:'connectSync',origin});t.setOffline(true);await t.send({type:'syncApproved',records:[row]});await t.send({type:'disconnectSync'});assert.equal(t.state.syncConnection,undefined);assert.equal(t.state.syncOutbox.length,1);});

@@ -148,6 +148,9 @@ const deleteButton = document.querySelector(
 await act(async () => {
   deleteButton.click();
 });
+assert.equal(records.length,2,'opening delete confirmation must not delete');
+const localDialog=document.querySelector('dialog[aria-labelledby="delete-records-title"]');assert.ok(localDialog);
+await act(async()=>{(document.querySelector('dialog button:last-child') as HTMLButtonElement).click();});
 assert.equal(records.length, 1);
 assert.ok(writes.at(-1).records.some((r: any) => r.op === "delete"));
 await act(async () => {

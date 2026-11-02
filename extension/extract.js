@@ -69,7 +69,16 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
       const status=certificate?'지원완료':read('.status .txt_status');
       const applicationId=certificate?el.querySelector('input.checkbox_idx[name="idxs[]"]')?.value:el.getAttribute('data-recruitapply_idx');
       if(!company||!position||!date||!status||!/^\d+$/.test(applicationId||'')){skipped++;continue;}
-      records.push({source:'saramin',applicationId,company,position,appliedAt:date.slice(1).join('-'),status,url:'',notes:''});
+      let postingUrl='';
+      for(const link of el.querySelectorAll('.recruit a[href]')){
+        if(!readable(link))continue;
+        try{const u=new URL(link.getAttribute('href'),location.href),id=u.searchParams.get('rec_idx');
+          if(!['http:','https:'].includes(u.protocol)||!['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)||u.port||u.username||u.password)continue;
+          if(u.pathname==='/zf_user/jobs/relay/view'&&/^\d+$/.test(id||'')){postingUrl='https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx='+id;break;}
+          if(/^\/zf_user\/jobs\/view\/\d+\/?$/.test(u.pathname)){postingUrl='https://www.saramin.co.kr'+u.pathname;break;}
+        }catch{}
+      }
+      records.push({source:'saramin',applicationId,company,position,appliedAt:date.slice(1).join('-'),status,url:postingUrl,notes:''});
     }
     return {records,source:'saramin',statusUnavailable:certificate,limit:certificate?`구직활동 확인서: 현재 페이지에 표시된 목록 전체를 수집합니다(화면 아래 포함). 불완전한 행 ${skipped}개 제외. 신규 상태는 지원완료이며 기존 상태는 유지합니다. 조회 기간과 100개 보기를 설정하세요. 숨김 항목·다음 페이지는 제외됩니다.`:`사용자 제공 HTML 기반 어댑터. 현재 페이지 목록 전체를 수집합니다. 불완전한 행 ${skipped}개 제외.  열람 여부·이름·첨부 문서는 수집하지 않습니다.`};
   }

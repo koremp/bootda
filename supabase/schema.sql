@@ -28,8 +28,11 @@ grant select, insert on public.application_sync_batches to authenticated;
 create policy sync_batches_select on public.application_sync_batches for select to authenticated using ((select auth.uid())=user_id);
 create policy sync_batches_insert on public.application_sync_batches for insert to authenticated with check ((select auth.uid())=user_id);
 
-create function public.apply_application_changes(p_mode text, p_rows jsonb, p_preserve_status boolean default false, p_extension boolean default false, p_batch_id uuid default null)
-returns jsonb language plpgsql security invoker set search_path = '' as $$
+CREATE OR REPLACE FUNCTION public.apply_application_changes(p_mode text, p_rows jsonb, p_preserve_status boolean DEFAULT false, p_extension boolean DEFAULT false, p_batch_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 declare
  uid uuid := auth.uid(); item jsonb; current_row public.applications%rowtype;
  saved_result jsonb; next_data jsonb; next_key text; previous_key text; seen text[] := '{}';
@@ -58,11 +61,22 @@ begin
    if current_row.user_id is null then
     insert into public.applications(user_id,record_key,data) values(uid,next_key,next_data || jsonb_build_object('statusOrigin',case when p_extension then 'extension' else 'import' end));
     inserted:=inserted+1;
-   elsif current_row.data->>'status' is distinct from next_data->>'status' and not p_preserve_status then
-    if p_extension and current_row.data->>'statusOrigin'='manual' then conflicts:=conflicts+1; continue; end if;
-    next_data:=current_row.data || jsonb_build_object('status',next_data->>'status','history',coalesce(current_row.data->'history','[]'::jsonb) || jsonb_build_array(jsonb_build_object('from',current_row.data->>'status','to',next_data->>'status','at',now())),'statusOrigin',case when p_extension then 'extension' else 'import' end);
-    update public.applications set data=next_data,revision=revision+1,updated_at=now() where user_id=uid and record_key=next_key;
-    changed:=changed+1;
+   else
+    next_data:=current_row.data;
+    if coalesce(current_row.data->>'url','')='' and coalesce(item->'data'->>'url','')<>'' then
+     next_data:=next_data || jsonb_build_object('url',item->'data'->>'url');
+    end if;
+    if current_row.data->>'status' is distinct from item->'data'->>'status' and not p_preserve_status then
+     if p_extension and current_row.data->>'statusOrigin'='manual' then
+      conflicts:=conflicts+1;
+     else
+      next_data:=next_data || jsonb_build_object('status',item->'data'->>'status','history',coalesce(current_row.data->'history','[]'::jsonb) || jsonb_build_array(jsonb_build_object('from',current_row.data->>'status','to',item->'data'->>'status','at',now())),'statusOrigin',case when p_extension then 'extension' else 'import' end);
+     end if;
+    end if;
+    if next_data is distinct from current_row.data then
+     update public.applications set data=next_data,revision=revision+1,updated_at=now() where user_id=uid and record_key=next_key;
+     changed:=changed+1;
+    end if;
    end if;
   else
    if item->>'op' <> 'put' then raise exception 'Invalid operation' using errcode='22023'; end if;
@@ -85,6 +99,7 @@ begin
  if p_batch_id is not null then insert into public.application_sync_batches(user_id,batch_id,result) values(uid,p_batch_id,saved_result); end if;
  return saved_result;
 end;
-$$;
+$function$
+
 revoke all on function public.apply_application_changes(text,jsonb,boolean,boolean,uuid) from public,anon;
 grant execute on function public.apply_application_changes(text,jsonb,boolean,boolean,uuid) to authenticated;

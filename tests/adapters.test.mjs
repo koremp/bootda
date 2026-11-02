@@ -47,3 +47,12 @@ test('application pagination follows supplied links, deduplicates IDs and fails 
  const result=await w.extractVisibleApplications(true);assert.equal(result.records.length,2);assert.equal(requested.length,1);assert.match(requested[0],/page\/2\?page=1&search_period=1/);assert.match(result.limit,/2페이지/);
  w.fetch=async()=>({ok:false,status:503});const failed=await w.extractVisibleApplications(true);assert.match(failed.error,/503/);assert.equal(failed.records,undefined);w.close();
 });
+
+test('Saramin posting links preserve rec_idx and reject tracking, hidden and offsite links',()=>{
+ const w=fixture('saramin-dom','https://www.saramin.co.kr/zf_user/persons/apply-status-list');
+ const link=w.document.querySelector('.recruit a');link.setAttribute('href','/zf_user/jobs/relay/view?rec_idx=554433&utm_source=tracking&person=secret#top');
+ assert.equal(w.extractVisibleApplications().records[0].url,'https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=554433');
+ for(const href of ['javascript:alert(1)','https://www.saramin.co.kr.evil.example/zf_user/jobs/relay/view?rec_idx=1','/zf_user/jobs/relay/view?rec_idx=bad','https://evil.example/']){link.setAttribute('href',href);assert.equal(w.extractVisibleApplications().records[0].url,'');}
+ link.setAttribute('href','/zf_user/jobs/relay/view?rec_idx=123');link.style.display='none';assert.equal(w.extractVisibleApplications().records[0]?.url||'','');w.close();
+});
+test('certificate without a posting link leaves URL empty rather than guessing from application id',()=>{const w=fixture('saramin-certificate','https://www.saramin.co.kr/zf_user/persons/certificate');assert.equal(w.extractVisibleApplications().records[0].url,'');w.close();});

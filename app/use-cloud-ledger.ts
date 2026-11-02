@@ -6,18 +6,24 @@ export function useCloudLedger(userId: string) {
   const [rows, setRows] = useState<CloudRow[]>([]),
     [ready, setReady] = useState(false),
     [saving, setSaving] = useState(false),
+    [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState("");
   const locked = useRef(false),
     mounted = useRef(true);
   const refresh = useCallback(async () => {
-    const response = await fetch("/api/applications", { cache: "no-store" });
-    const body = await response.json();
-    if (!response.ok) throw Error(body.error || "DB 조회 실패");
-    if (body.userId !== userId)
-      throw Error("로그인 계정이 변경되었습니다. 다시 로그인하세요.");
-    if (mounted.current) {
-      setRows(body.records);
-      setReady(true);
+    if (mounted.current) setRefreshing(true);
+    try {
+      const response = await fetch("/api/applications", { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) throw Error(body.error || "DB 조회 실패");
+      if (body.userId !== userId)
+        throw Error("로그인 계정이 변경되었습니다. 다시 로그인하세요.");
+      if (mounted.current) {
+        setRows(body.records);
+        setReady(true);
+      }
+    } finally {
+      if (mounted.current) setRefreshing(false);
     }
   }, [userId]);
   useEffect(() => {
@@ -92,6 +98,7 @@ export function useCloudLedger(userId: string) {
   return {
     rows,
     ready,
+    refreshing,
     saving,
     error,
     setError,
