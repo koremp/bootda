@@ -56,3 +56,17 @@ test('Saramin posting links preserve rec_idx and reject tracking, hidden and off
  link.setAttribute('href','/zf_user/jobs/relay/view?rec_idx=123');link.style.display='none';assert.equal(w.extractVisibleApplications().records[0]?.url||'','');w.close();
 });
 test('certificate without a posting link leaves URL empty rather than guessing from application id',()=>{const w=fixture('saramin-certificate','https://www.saramin.co.kr/zf_user/persons/certificate');assert.equal(w.extractVisibleApplications().records[0].url,'');w.close();});
+
+test('whole-list collection refuses partial rows and pagination redirected to page one',async()=>{
+ const w=fixture('saramin-dom','https://www.saramin.co.kr/zf_user/persons/apply-status-list');
+ const incomplete=w.document.querySelector('._apply_list').cloneNode(true);
+ incomplete.querySelector('.col_date').textContent='알 수 없음';
+ w.document.querySelector('#list_form .list_status').append(incomplete);
+ assert.ok((await w.extractVisibleApplications(true)).error.includes('불완전'));
+ const first=w.document.querySelector('._apply_list').outerHTML;
+ w.document.querySelector('#list_form .list_status').innerHTML=first;
+ w.document.body.insertAdjacentHTML('beforeend','<div class="PageBox"><a href="/zf_user/persons/apply-status-list/page/2">2</a></div>');
+ w.fetch=async()=>({ok:true,url:w.location.href,text:async()=>w.document.documentElement.outerHTML});
+ const result=await w.extractVisibleApplications(true);
+ assert.match(result.error,/다른 페이지/);assert.equal(result.records,undefined);w.close();
+});

@@ -1,1 +1,59 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><title>지원 기록 가져오기</title><link rel="stylesheet" href="popup.css"><body><h2>지원 기록 가져오기</h2><p>사람인 지원내역은 현재 조회 조건의 여러 페이지 전체, 구직활동 확인서는 현재 페이지 목록 전체를 읽습니다. 수집 중 팝업을 열어두세요. 확인서에서 조회 기간과 100개 보기를 설정하세요. 원티드는 샘플 전용입니다.</p><section><h3>계정 자동 동기화</h3><p id="syncStatus" role="status"></p><button id="manageConnection">계정 연결 관리 ↗</button><p>별도 탭에서 로그인 확인, 계정 연결과 대기 기록을 관리합니다.</p></section><button id="scan">지원 기록 미리보기</button><button id="navigate">페이지 이동하며 전체 수집</button><button id="stopNavigation">이동 수집 중지</button><p id="navigationStatus" role="status"></p><p id="message" role="status"></p><div id="preview"></div><button id="confirm" disabled>선택 항목 저장 및 동기화</button><button id="export">저장 기록 JSON 내보내기</button><button id="clear">확장 저장 기록 삭제</button><p>계정 연결 시 승인한 항목을 웹앱을 통해 Supabase DB에 전송합니다. 웹앱 탭을 열어두세요. 연결 실패 시 계정별 대기 목록에서 자동 재시도합니다.</p><dialog id="clearDialog"><h3>확장 저장 기록을 삭제할까요?</h3><p>웹앱 기록과 전송 대기 내역은 삭제되지 않습니다.</p><button id="cancelClear">취소</button><button id="confirmClear">삭제하기</button></dialog><script src="extract.js"></script><script type="module" src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>지원 기록 가져오기</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<h2>지원 기록 가져오기</h2>
+<details id="usageGuide" class="guide" open>
+<summary>처음 사용하시나요? 사용 순서 보기</summary>
+<ol>
+<li><strong>사람인 지원내역을 열어주세요.</strong> 사람인에 로그인한 뒤 원하는 조회 기간을 설정하세요.</li>
+<li><strong>지원 기록 미리보기를 눌러주세요.</strong> 지원내역은 조회 조건에 맞는 여러 페이지를 읽습니다. 실패하면 페이지 이동 수집을 사용하세요.</li>
+<li><strong>저장할 항목을 확인하세요.</strong> 새 기록과 변경된 기록 중 체크한 항목만 저장됩니다.</li>
+<li><strong>선택 항목 저장 및 동기화를 눌러주세요.</strong> 연결 계정이 있으면 동기화하고, 없으면 확장에만 저장합니다.</li>
+</ol>
+<p>구직활동 확인서는 조회 기간과 <strong>100개 보기</strong>를 설정하세요. 확인서는 현재 페이지 목록만 읽으며 기존 지원 상태를 유지합니다. 원티드는 샘플 전용입니다.</p>
+<p class="tip">위 제목을 눌러 안내를 접거나 다시 펼칠 수 있습니다.</p>
+</details>
+<section aria-labelledby="syncHeading">
+<h3 id="syncHeading">계정 자동 동기화</h3>
+<p id="syncStatus" role="status"></p>
+<button id="manageConnection" aria-expanded="false" aria-controls="connectionPanel" aria-describedby="connectionTip" title="연결 계정의 전송 대기 기록과 동기화 설정을 확인합니다.">계정 연결 관리</button>
+<p id="connectionTip" class="tip">연결된 계정의 재전송·기존 기록 동기화·연결 해제를 관리합니다. 처음 연결하려면 Chrome의 이 확장 ‘확장 프로그램 옵션’에서 웹앱 계정을 확인해 연결하세요.</p>
+<div id="connectionPanel" hidden>
+<button id="openConnection" title="웹앱 로그인 계정을 확인하고 확장과 연결합니다.">웹앱 계정 연결 설정 열기</button>
+<p class="tip">웹사이트 로그인과 확장 계정 연결은 별개입니다. 연결 후 ‘저장 기록 동기화’를 눌러 이미 로컬에 저장한 기록도 전송하세요.</p>
+<button id="retrySync" disabled aria-describedby="retryTip" title="전송에 실패해 대기 중인 기록을 원래 계정으로 다시 보냅니다.">대기 기록 재전송</button>
+<p id="retryTip" class="tip">네트워크 오류로 전송되지 않은 기록을 다시 보냅니다. 계정 연결이 필요합니다.</p>
+<button id="syncSaved" disabled aria-describedby="syncSavedTip" title="확장에 저장된 전체 기록을 대상 계정 확인 후 전송합니다.">저장 기록 동기화</button>
+<p id="syncSavedTip" class="tip">이미 저장된 기록 전체를 전송합니다. 전송 전에 대상 계정을 확인하세요.</p>
+<button id="disconnectSync" disabled aria-describedby="disconnectTip" title="자동 동기화 연결만 해제합니다. 저장 기록과 전송 대기 내역은 남습니다.">계정 연결 해제</button>
+<p id="disconnectTip" class="tip">자동 동기화 연결만 해제하며, 저장 기록과 대기 내역은 유지됩니다.</p>
+</div>
+</section>
+<section aria-labelledby="collectHeading">
+<h3 id="collectHeading">1. 지원 기록 수집</h3>
+<button id="scan" aria-describedby="scanTip" title="현재 조회 조건의 지원 기록을 읽어 미리보기로 보여줍니다. 아직 저장하지 않습니다.">지원 기록 미리보기</button>
+<p id="scanTip" class="tip">먼저 이 버튼을 눌러보세요. 완료될 때까지 팝업을 열어두세요. 이 단계에서는 저장하지 않습니다.</p>
+<button id="navigate" aria-describedby="navigateTip" title="사람인 지원내역 페이지를 직접 이동하며 수집합니다. 팝업을 닫아도 계속됩니다.">페이지 이동하며 전체 수집</button>
+<button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
+<p id="navigateTip" class="tip">미리보기 수집이 실패할 때 사용하세요. 탭이 자동으로 이동하며, 팝업을 닫아도 계속됩니다. 구직활동 확인서에는 사용할 수 없습니다.</p>
+<p id="stopTip" class="tip">중지하면 진행 중인 수집 결과를 버립니다. 이전에 저장한 기록은 유지됩니다.</p>
+<p id="navigationStatus" role="status"></p>
+</section>
+<section aria-labelledby="saveHeading">
+<h3 id="saveHeading">2. 확인 후 저장</h3>
+<p id="message" role="status"></p><div id="preview"></div>
+<button id="confirm" disabled aria-describedby="confirmTip" title="체크한 새 기록과 변경된 기록만 저장합니다. 연결 계정이 있으면 동기화합니다.">선택 항목 저장 및 동기화</button>
+<p id="confirmTip" class="tip">수집 후 저장할 항목을 체크하면 사용할 수 있습니다. 연결 계정이 없으면 확장에만 저장됩니다.</p>
+</section>
+<details class="storage-tools">
+<summary>백업과 저장 기록 관리</summary>
+<button id="export" aria-describedby="exportTip" title="확장에 저장된 기록을 JSON 파일로 내려받습니다.">저장 기록 JSON 내보내기</button>
+<p id="exportTip" class="tip">백업하거나 웹앱의 JSON 가져오기에 사용하세요. 아직 저장하지 않은 미리보기는 포함되지 않습니다.</p>
+<button id="clear" aria-describedby="clearTip" title="확장에 저장된 기록만 삭제합니다. 삭제 전 확인 창이 열립니다.">확장 저장 기록 삭제</button>
+<p id="clearTip" class="tip">필요한 기록은 먼저 내보내세요. 웹앱 기록과 전송 대기 내역은 삭제되지 않습니다.</p>
+</details>
+<dialog id="syncDialog"><h3>저장 기록을 동기화할까요?</h3><p id="syncDescription"></p><p>확장에 저장된 모든 기록을 선택한 계정으로 전송합니다. 기존 웹앱 상태는 유지합니다.</p><button id="cancelSync">취소</button><button id="confirmSync">동기화</button></dialog>
+<dialog id="clearDialog"><h3>확장 저장 기록을 삭제할까요?</h3><p>웹앱 기록과 전송 대기 내역은 삭제되지 않습니다.</p><button id="cancelClear">취소</button><button id="confirmClear">삭제하기</button></dialog>
+<script src="extract.js"></script><script type="module" src="popup.js"></script>
+</body></html>

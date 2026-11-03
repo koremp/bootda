@@ -13,6 +13,12 @@ try {
  const protectedPage=await fetch(base,{redirect:'manual'});assert.equal(protectedPage.status,307);assert.equal(new URL(protectedPage.headers.get('location'),base).pathname,'/login');
  const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
  assert.ok(!html.includes('Kakao로 계속하기'));assert.ok(!html.includes('카카오로 계속하기'));
+ assert.ok(html.includes('Chrome 확장과 지원 기록을 동기화하려면'));
+ assert.ok(html.includes('확장에서 Google로 로그인하면 계정이 연결됩니다.'));
+ const extensionStart=await fetch(base+'/auth/extension?return_url=https://evil.example&state=bad',{redirect:'manual'});assert.equal(extensionStart.status,400);
+ const extensionCallback=await fetch(base+'/auth/extension/callback?code=bad',{redirect:'manual'});assert.equal(extensionCallback.status,400);
+ const extensionDenied=await fetch(base+'/api/extension/applications',{method:'POST',headers:{Origin:'https://evil.example','Content-Type':'application/json','X-Boot-Da-Good-Job':'1'},body:'{}'});assert.equal(extensionDenied.status,403);
+ const extensionAnonymous=await fetch(base+'/api/extension/applications',{method:'POST',headers:{Origin:'chrome-extension://'+'a'.repeat(32),'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'},body:JSON.stringify({mode:'import',fromExtension:true,expectedUserId:'not-a-user',records:[]})});assert.equal(extensionAnonymous.status,401);
  assert.ok(!html.includes('Supabase 연결 설정이 필요합니다'),'project must be configured');
  const callback=await fetch(base+'/auth/callback?next=https://evil.example',{redirect:'manual'});assert.equal(callback.status,307);assert.equal(new URL(callback.headers.get('location'),base).pathname,'/login');assert.equal(new URL(callback.headers.get('location'),base).origin,base);
  const confirmation=await fetch(base+'/auth/confirm?token_hash=fake&type=recovery',{redirect:'manual'});assert.equal(new URL(confirmation.headers.get('location'),base).pathname,'/login');

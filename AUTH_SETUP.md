@@ -115,6 +115,11 @@ Supabase Authentication → URL Configuration에서 아래 값을 저장해야 �
 - Site URL: `https://boot-da-good-job.vercel.app`
 - Redirect URLs에 `https://boot-da-good-job.vercel.app/auth/callback` 추가
 - token_hash 이메일 인증용 `https://boot-da-good-job.vercel.app/auth/confirm` 추가
+- 확장 로그인용 `https://boot-da-good-job.vercel.app/auth/extension/callback` 추가
 - 기존 로컬 개발 Redirect URLs는 유지
+
+Google 로그인 후 `job-ledger-psi.vercel.app`으로 이동한다면 위 Site URL과 Redirect URLs를 확인하세요. 앱은 현재 접속 주소를 `redirectTo`로 전달하므로, 앱 코드 변경만으로 Supabase의 이전 기본 주소를 갱신할 수는 없습니다. 이 설정은 Supabase 대시보드에서 별도로 저장해야 합니다.
+
+확장 v1.8.0부터 팝업의 **Google로 로그인하고 동기화 연결**을 사용합니다. Chrome 인증 창에서 Google 로그인 후 창이 자동으로 닫히고 계정이 연결됩니다. 웹앱 탭은 필요하지 않습니다. 확장에는 Supabase 토큰을 전달하거나 저장하지 않으며, 서버에서 PKCE 코드를 교환하고 웹앱 쿠키로 계정을 검증합니다. 로컬 검증 시 해당 로컬 주소의 `/auth/extension/callback`도 Redirect URLs에 추가하세요.
 
 Google·Kakao 제공자 콘솔의 Redirect URI는 기존 Supabase `/auth/v1/callback` 주소를 유지합니다.

@@ -40,3 +40,64 @@ test('navigation explains outdated manifest and unavailable worker',async()=>{
  w.chrome.runtime.sendMessage=async()=>{throw Error('Could not establish connection. Receiving end does not exist.');};
  await w.document.getElementById('navigate').onclick();assert.match(w.document.getElementById('message').textContent,/백그라운드 수집기에 연결하지 못했습니다/);assert.match(w.document.getElementById('message').textContent,/기존 확장은 삭제하지/);w.close();
 });
+
+test('approval sends only checked records to the worker and retains queued-save success',async()=>{
+ const row={source:'saramin',applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
+ const {w,writes}=setup([{result:{records:[row,{...row,applicationId:'2'}]}}]);
+ w.chrome.runtime.getManifest=()=>({version:'1.7.3',background:{service_worker:'background.js',type:'module'}});
+ const requests=[];
+ w.chrome.runtime.sendMessage=async request=>{
+  if(request.type==='navigationPing')return {ok:true,version:'1.7.3'};
+  requests.push(request);return {saved:true,queued:true,error:'오프라인'};
+ };
+ await w.document.getElementById('scan').onclick();
+ w.document.querySelectorAll('#preview input')[1].checked=false;
+ await w.document.getElementById('confirm').onclick();
+ assert.equal(requests.length,1);assert.equal(requests[0].type,'saveApproved');
+ assert.equal(requests[0].records.length,1);assert.equal(requests[0].records[0].applicationId,'1');
+ assert.equal(writes(),0);assert.match(w.document.getElementById('message').textContent,/로컬 저장 완료.*전송 대기/);
+ assert.equal(w.document.getElementById('confirm').disabled,true);w.close();
+});
+
+test('popup provides onboarding and button help without a login button',async()=>{
+ const {w}=setup([]);
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(w.document.getElementById('googleLogin'),null);
+ assert.equal(w.document.getElementById('usageGuide').open,true);
+ assert.equal(w.document.querySelectorAll('#usageGuide li').length,4);
+ w.document.getElementById('manageConnection').onclick();
+ assert.equal(w.document.getElementById('connectionPanel').hidden,false);
+ assert.equal(w.document.getElementById('manageConnection').getAttribute('aria-expanded'),'true');
+ for(const id of ['scan','navigate','stopNavigation','confirm','export','clear','retrySync','syncSaved','disconnectSync']){
+  const button=w.document.getElementById(id);
+  assert.ok(button.title);assert.ok(w.document.getElementById(button.getAttribute('aria-describedby'))?.textContent);
+ }
+ w.close();
+ const returning=setup([],{storage:{usageGuideCollapsed:true}});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(returning.w.document.getElementById('usageGuide').open,false);
+ returning.w.close();
+});
+
+test('local-only approval exposes account setup and explains how to upload saved records',async()=>{
+ const row={source:'saramin',applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
+ const {w}=setup([{result:{records:[row]}}]);let opened=0;
+ w.chrome.runtime.getManifest=()=>({version:'1.8.3',background:{service_worker:'background.js'}});
+ w.chrome.runtime.openOptionsPage=async()=>{opened++;};
+ w.chrome.runtime.sendMessage=async request=>request.type==='navigationPing'?{ok:true,version:'1.8.3'}:{ok:true,localOnly:true};
+ await w.document.getElementById('scan').onclick();
+ await w.document.getElementById('confirm').onclick();
+ assert.match(w.document.getElementById('message').textContent,/확장에만 저장.*저장 기록 동기화/);
+ assert.equal(w.document.getElementById('connectionPanel').hidden,false);
+ await w.document.getElementById('openConnection').onclick();assert.equal(opened,1);w.close();
+});
+
+test('missing save acknowledgement never reports successful DB synchronization',async()=>{
+ const row={source:'saramin',applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
+ const {w}=setup([{result:{records:[row]}}]);
+ w.chrome.runtime.getManifest=()=>({version:'1.8.3',background:{service_worker:'background.js'}});
+ w.chrome.runtime.sendMessage=async request=>request.type==='navigationPing'?{ok:true,version:'1.8.3'}:{ok:true};
+ await w.document.getElementById('scan').onclick();await w.document.getElementById('confirm').onclick();
+ assert.match(w.document.getElementById('message').textContent,/저장 완료 응답을 받지 못했습니다/);
+ assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
+});

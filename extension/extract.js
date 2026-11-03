@@ -8,20 +8,24 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
     try{
       const records=new Map(),queue=[{doc,url:location.href}],visited=new Set();let pages=0;
       while(queue.length){
-        if(pages>=100)throw Error('100페이지 제한에 도달했습니다. 조회 기간을 나눠 수집하세요.');
         const item=queue.shift();const url=new URL(item.url);const page=url.pathname.match(/\/page\/(\d+)/)?.[1]||url.searchParams.get('page')||'1';
-        if(visited.has(page))continue;visited.add(page);
+        if(visited.has(page))continue;
+        if(pages>=100)throw Error('100페이지 제한에 도달했습니다. 조회 기간을 나눠 수집하세요.');
+        visited.add(page);
         let current=item.doc;
         if(!current){
           const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
           try{const response=await fetch(url.href,{credentials:'same-origin',signal:controller.signal});
             if(!response.ok)throw Error('HTTP '+response.status);
             const destination=new URL(response.url||url.href);if(destination.origin!==location.origin||!applicationPath.test(destination.pathname))throw Error('로그인 또는 다른 페이지로 이동했습니다.');
+            const destinationPage=destination.pathname.match(/\/page\/(\d+)/)?.[1]||destination.searchParams.get('page')||'1';
+            if(destinationPage!==page)throw Error('요청한 페이지와 다른 페이지가 반환되었습니다. 페이지 이동 수집을 사용하세요.');
             current=new DOMParser().parseFromString(await response.text(),'text/html');
           }finally{clearTimeout(timer);}
         }
         const parsed=extractVisibleApplications(false,current);
         if(parsed.error)throw Error(page+'페이지: '+parsed.error);
+        if(parsed.skipped)throw Error(page+'페이지에서 불완전한 지원 기록 '+parsed.skipped+'건을 발견했습니다. 현재 페이지를 확인하세요.');
         if(!parsed.records.length)throw Error(page+'페이지에서 지원 기록을 읽지 못했습니다.');
         for(const row of parsed.records)if(!records.has(row.applicationId))records.set(row.applicationId,row);
         pages++;
@@ -80,7 +84,7 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
       }
       records.push({source:'saramin',applicationId,company,position,appliedAt:date.slice(1).join('-'),status,url:postingUrl,notes:''});
     }
-    return {records,source:'saramin',statusUnavailable:certificate,limit:certificate?`구직활동 확인서: 현재 페이지에 표시된 목록 전체를 수집합니다(화면 아래 포함). 불완전한 행 ${skipped}개 제외. 신규 상태는 지원완료이며 기존 상태는 유지합니다. 조회 기간과 100개 보기를 설정하세요. 숨김 항목·다음 페이지는 제외됩니다.`:`사용자 제공 HTML 기반 어댑터. 현재 페이지 목록 전체를 수집합니다. 불완전한 행 ${skipped}개 제외.  열람 여부·이름·첨부 문서는 수집하지 않습니다.`};
+    return {records,skipped,source:'saramin',statusUnavailable:certificate,limit:certificate?`구직활동 확인서: 현재 페이지에 표시된 목록 전체를 수집합니다(화면 아래 포함). 불완전한 행 ${skipped}개 제외. 신규 상태는 지원완료이며 기존 상태는 유지합니다. 조회 기간과 100개 보기를 설정하세요. 숨김 항목·다음 페이지는 제외됩니다.`:`사용자 제공 HTML 기반 어댑터. 현재 페이지 목록 전체를 수집합니다. 불완전한 행 ${skipped}개 제외.  열람 여부·이름·첨부 문서는 수집하지 않습니다.`};
   }
   if(!local||!adapters[source])throw new Error('실제 사이트 DOM은 검증되지 않았습니다. localhost 샘플 페이지 또는 CSV/직접 입력을 사용하세요.');
   const a=adapters[source], records=[];

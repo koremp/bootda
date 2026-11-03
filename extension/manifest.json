@@ -1,19 +1,21 @@
 {
   "manifest_version": 3,
   "name": "붙다-굿잡 · BootDa, Good Job",
-  "version": "1.7.2",
+  "version": "1.8.3",
   "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
   "permissions": [
     "activeTab",
     "scripting",
     "storage",
-    "alarms"
+    "alarms",
+    "identity"
   ],
   "action": {
     "default_popup": "popup.html"
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "host_permissions": [
     "https://boot-da-good-job.vercel.app/*",
