@@ -1,4 +1,5 @@
 "use client";
+import { lookupJobplanet } from "@/lib/jobplanet-browser";
 import { useEffect, useRef, useState } from "react";
 import { companyKey, groupCompanies } from "@/lib/career.mjs";
 import type { CloudRow } from "./use-cloud-ledger";
@@ -21,9 +22,11 @@ export function useCompanyLinks(
     };
   }, []);
   const attempted = useRef(new Set<string>());
-  const [paused, setPaused] = useState(false),
+  const [paused, setPaused] = useState(true),
     [loading, setLoading] = useState(false),
-    [status, setStatus] = useState(""),
+    [status, setStatus] = useState(
+      "로그인한 잡플래닛 계정으로 평점을 검색하세요.",
+    ),
     [tick, setTick] = useState(0);
   const companySignature = groupCompanies(rows)
     .map(
@@ -59,17 +62,10 @@ export function useCompanyLinks(
       if (cancelled) return;
       attempted.current.add(group.id);
       setLoading(true);
-      setStatus(group.name + " 기업정보 확인 중…");
+      setStatus(group.name + " · 확장 연결 확인 후 잡플래닛 화면에서 회사를 선택해주세요.");
       try {
-        const response = await fetch("/api/jobplanet", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
-          body: JSON.stringify({ company: group.name }),
-        });
-        const result = await response.json();
+        const result = await lookupJobplanet({ company: group.name });
         if (cancelled || generation.current !== currentGeneration) return;
-        if (!response.ok || result.error)
-          throw Error(result.error || "자동 연결 실패");
         if (result.state === "blocked") {
           setPaused(true);
           setStatus(
@@ -87,10 +83,14 @@ export function useCompanyLinks(
         const snapshot = latest.current;
         if (!snapshot.some((r) => companyKey(r.company) === group.id)) return;
         const info = {
-          state: result.state,
-          url: result.url,
-          rating: result.rating,
-          reviewCount: result.reviewCount,
+          state: result.state as NonNullable<Row["jobplanet"]>["state"],
+          url: result.matched && result.state === "ok" ? result.url : undefined,
+          rating:
+            result.matched && result.state === "ok" ? result.rating : undefined,
+          reviewCount:
+            result.matched && result.state === "ok"
+              ? result.reviewCount
+              : undefined,
           checkedAt: result.checkedAt,
         };
         const ok = await saveLatest.current(
@@ -104,7 +104,7 @@ export function useCompanyLinks(
           ok
             ? group.name +
                 (result.matched
-                  ? " 자동 연결 완료"
+                  ? " · 선택한 기업 평점 저장 완료"
                   : result.state === "missing"
                     ? " · 회사 페이지 없음"
                     : " · 후보 확인 필요")

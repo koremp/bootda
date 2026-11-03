@@ -1,6 +1,8 @@
 import { it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useCompanyLinks } from "@/app/use-company-links";
+vi.mock("@/lib/jobplanet-browser", () => ({ lookupJobplanet: vi.fn() }));
+import { lookupJobplanet } from "@/lib/jobplanet-browser";
 const rows = [
   {
     company: "자동연결샘플",
@@ -27,18 +29,15 @@ const rows = [
 ];
 it("queries each company once and applies the match to all applications", async () => {
   vi.useFakeTimers();
-  const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        Response.json({
-          state: "ok",
-          matched: true,
-          url: "https://www.jobplanet.co.kr/companies/123",
-          rating: 4.1,
-        }),
-      ),
+  const fetch = vi.mocked(lookupJobplanet).mockResolvedValue({
+      state: "ok",
+      matched: true,
+      url: "https://www.jobplanet.co.kr/companies/123",
+      rating: 4.1,
+    }),
     save = vi.fn(async (_rows: any[]) => true);
-  renderHook(() => useCompanyLinks(rows, true, false, save));
+  const { result } = renderHook(() => useCompanyLinks(rows, true, false, save));
+  act(() => result.current.retry());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1300);
   });
@@ -56,11 +55,10 @@ it("queries each company once and applies the match to all applications", async 
 });
 it("halts on blocked discovery without marking companies absent or saving", async () => {
   vi.useFakeTimers();
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    Response.json({ state: "blocked" }),
-  );
+  vi.mocked(lookupJobplanet).mockResolvedValue({ state: "blocked" });
   const save = vi.fn(async (_rows: any[]) => true);
   const { result } = renderHook(() => useCompanyLinks(rows, true, false, save));
+  act(() => result.current.retry());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1300);
   });
@@ -70,7 +68,7 @@ it("halts on blocked discovery without marking companies absent or saving", asyn
 });
 it("cancels queued work when the page unmounts", async () => {
   vi.useFakeTimers();
-  const fetch = vi.spyOn(globalThis, "fetch");
+  const fetch = vi.mocked(lookupJobplanet);
   const { unmount } = renderHook(() =>
     useCompanyLinks(
       rows,

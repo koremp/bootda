@@ -8,7 +8,7 @@ function setup(){
  const row={applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
  const next='https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error});
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error});
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));

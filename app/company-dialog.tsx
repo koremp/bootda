@@ -1,4 +1,5 @@
 "use client";
+import { lookupJobplanet } from "@/lib/jobplanet-browser";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,26 +30,44 @@ export default function CompanyDialog({
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [candidates, setCandidates] = useState<{ name: string; url: string }[]>([]);
+  const latestInfo = useRef(info);
+  latestInfo.current = info;
   useEffect(() => {
     ref.current?.showModal();
   }, []);
   async function discover() {
     setBusy(true);
-    setMessage("회사명으로 기업 페이지를 찾고 있습니다…");
+    setMessage("확장 연결 확인 후 잡플래닛 화면에서 회사를 선택해주세요.");
     try {
-      const response = await fetch("/api/jobplanet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
-        body: JSON.stringify({ company }),
-      });
-      const result = await response.json();
-      if (!response.ok || result.error)
-        throw Error(result.error || "자동 연결 실패");
+      const result = await lookupJobplanet({ company });
       setCandidates(result.candidates || []);
-      setInfo((old) => ({ ...old, ...result }));
+      const next = {
+        ...latestInfo.current,
+        ...result,
+        state: result.state as CompanyInfo["state"],
+        reviewCount: undefined,
+        ...(result.matched && result.state === "ok"
+          ? {}
+          : { url: undefined, rating: undefined, reviewCount: undefined }),
+      };
+      setInfo(next);
+      if (
+        (result.matched && result.state === "ok") ||
+        result.state === "missing"
+      ) {
+        const saved = await onSave(next);
+        setMessage(
+          saved
+            ? result.state === "missing"
+              ? "회사 페이지 없음으로 저장했습니다."
+              : `${result.name} · 선택한 기업의 별점을 저장했습니다.`
+            : "선택한 정보를 저장하지 못했습니다. 다시 저장해주세요.",
+        );
+        return;
+      }
       setMessage(
         result.matched
-          ? `${result.name} 기업 페이지를 자동으로 찾았습니다. 확인 후 저장해주세요.`
+          ? `${result.name} 기업 페이지를 선택했습니다.`
           : result.state === "ambiguous"
             ? "동일하거나 유사한 이름의 기업이 있습니다. 정확한 회사를 선택해주세요."
             : result.state === "missing"
@@ -77,17 +96,12 @@ export default function CompanyDialog({
     setBusy(true);
     setMessage("");
     try {
-      const res = await fetch("/api/jobplanet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
-        body: JSON.stringify({ url: info.url }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw Error(data.error || "조회 실패");
+      const data = await lookupJobplanet({ url: info.url });
       setInfo((old) => ({
         ...old,
         ...data,
-        ...(data.state === "missing"
+        state: data.state as CompanyInfo["state"],
+        ...(data.state !== "ok"
           ? { rating: undefined, reviewCount: undefined }
           : {}),
       }));
@@ -95,7 +109,7 @@ export default function CompanyDialog({
         (data.name ? `확인한 기업: ${data.name}. ` : "") +
           (
             {
-              ok: "공개 평점과 리뷰 수를 가져왔습니다. 회사가 일치하는지 확인한 뒤 저장해주세요.",
+              ok: "잡플래닛 화면의 별점을 가져왔습니다. 회사가 일치하는지 확인한 뒤 저장해주세요.",
               missing: "이 기업 페이지는 존재하지 않거나 삭제되었습니다.",
               blocked:
                 "잡플래닛이 자동 접근을 차단했습니다. 회사가 없는 경우와는 다릅니다. 직접 입력하거나 원문에서 확인해주세요.",
@@ -197,11 +211,11 @@ export default function CompanyDialog({
               setCandidates([]);
               setMessage(
                 candidate.name +
-                  " 기업을 선택했습니다. 공개 통계를 조회하거나 저장해주세요.",
+                  " 기업을 선택했습니다. 별점을 가져온 뒤 저장해주세요.",
               );
             }}
           >
-            {candidate.name}
+            {candidate.name} · {new URL(candidate.url).pathname.split("/")[2]}
             <ExternalLink className="ml-auto" />
           </Button>
         ))}
@@ -221,8 +235,8 @@ export default function CompanyDialog({
           disabled={busy || !info.url}
           onClick={() => void crawl()}
         >
-          {busy ? <Loader2 className="animate-spin" /> : <Star />}공개
-          페이지에서 평점·리뷰 수 가져오기
+          {busy ? <Loader2 className="animate-spin" /> : <Star />}잡플래닛
+          페이지에서 별점 가져오기
         </Button>
         {message && (
           <p
@@ -233,8 +247,8 @@ export default function CompanyDialog({
           </p>
         )}
         <p className="text-xs leading-6 text-muted-foreground">
-          정확한 기업 페이지를 연결해주세요. 검색 목록은 자동 수집하지 않으며,
-          공개된 통계만 조회합니다. 리뷰 본문은 잡플래닛에서 확인하세요.
+          확장 프로그램으로 로그인한 잡플래닛 계정에서 검색합니다. 후보의 기업
+          페이지를 확인한 뒤 선택해주세요.
         </p>
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-2 text-xs font-medium">

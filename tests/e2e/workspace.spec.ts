@@ -1,6 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 async function mockApi(page: Page) {
+  await page.addInitScript(() => {
+    document.addEventListener("boot-jobplanet-request", (event) => {
+      const { id, input } = JSON.parse((event as CustomEvent<string>).detail);
+      const result = input.action === "ping" ? { state: "ready" } : {
+        state: "ok", matched: true, name: "샘플기업", rating: 4.1,
+        url: "https://www.jobplanet.co.kr/companies/123",
+      };
+      document.dispatchEvent(new CustomEvent("boot-jobplanet-response", { detail: JSON.stringify({ id, result }) }));
+    });
+  });
   let rows = [
     {
       source: "saramin",
@@ -81,11 +91,7 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
-  // Automatic enrichment increments record revisions. Open the confirmation
-  // only after it settles so this test exercises deletion, not stale-edit refusal.
-  await expect(
-    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
-  ).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -107,7 +113,7 @@ test("deletion requires local modal approval and supports cancellation", async (
   ).toHaveCount(1);
   expect(browserDialogs).toBe(0);
 });
-test("kanban updates application status and automatically links the company", async ({
+test("kanban updates application status and saves an explicitly selected company", async ({
   page,
 }) => {
   await page.goto("/kanban");
@@ -117,9 +123,8 @@ test("kanban updates application status and automatically links the company", as
   const card = page.locator("article").filter({ hasText: "프론트엔드" });
   await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
   await expect(card.getByLabel("샘플기업 지원 상태")).toHaveValue("합격");
-  await expect(
-    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
-  ).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "선택한 기업 평점 저장 완료" })).toBeVisible({ timeout: 10000 });
   await page.reload();
   await expect(
     page
