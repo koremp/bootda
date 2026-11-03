@@ -10,3 +10,7 @@ playwright-report/
 test-results/
 tests/e2e-app/next-env.d.ts
 supabase/.temp/
+
+# Generated extension packages
+/dist/
+/*-extension-*.zip

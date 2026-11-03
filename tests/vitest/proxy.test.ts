@@ -16,11 +16,11 @@ it("redirects unauthenticated page requests before loading UI can stream", async
   const { proxy } = await import("@/proxy");
   for (const path of ["/", "/kanban"]) {
     const response = await proxy(
-      new NextRequest("https://job-ledger-psi.vercel.app" + path),
+      new NextRequest("https://boot-da-good-job.vercel.app" + path),
     );
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      "https://job-ledger-psi.vercel.app/login",
+      "https://boot-da-good-job.vercel.app/login",
     );
     expect(response.headers.get("cache-control")).toContain("no-store");
   }
@@ -32,14 +32,14 @@ it("keeps authenticated requests and API requests on their normal paths", async 
     error: null,
   });
   expect(
-    (await proxy(new NextRequest("https://job-ledger-psi.vercel.app/kanban")))
+    (await proxy(new NextRequest("https://boot-da-good-job.vercel.app/kanban")))
       .status,
   ).toBe(200);
   mocks.claims.mockResolvedValue({ data: null, error: null });
   expect(
     (
       await proxy(
-        new NextRequest("https://job-ledger-psi.vercel.app/api/applications"),
+        new NextRequest("https://boot-da-good-job.vercel.app/api/applications"),
       )
     ).headers.get("location"),
   ).toBeNull();

@@ -17,7 +17,12 @@ export async function GET() {
   return json(
     error || !user
       ? { error: "웹앱에 로그인해주세요." }
-      : { userId: user.id, email: user.email || "로그인 계정" },
+      : {
+          userId: user.id,
+          email: user.email || "로그인 계정",
+          // Public project URL identifies the DB; never return API keys or tokens.
+          databaseUrl: supabaseConfig()?.url,
+        },
     error || !user ? 401 : 200,
   );
 }

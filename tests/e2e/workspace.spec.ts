@@ -81,6 +81,11 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
+  // Automatic enrichment increments record revisions. Open the confirmation
+  // only after it settles so this test exercises deletion, not stale-edit refusal.
+  await expect(
+    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
+  ).toBeVisible({ timeout: 10000 });
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -231,7 +236,7 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
     new URL((await search.getAttribute("href"))!).searchParams.get("query"),
   ).toBe("샘플기업");
   await expect(search).toHaveAttribute("target", "_blank");
-  await expect(search).toHaveAttribute("data-job-ledger-company", "샘플기업");
+  await expect(search).toHaveAttribute("data-boot-da-good-job-company", "샘플기업");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
@@ -330,3 +335,25 @@ test("late context responses cannot replace the panel after company navigation",
     page.getByText("연결 대상: 늦게온대상", { exact: true }),
   ).toHaveCount(0);
 });
+
+for (const attribute of ["data-job-ledger-company", "data-boot-da-good-job-company"]) {
+  test(`webapp content script binds company links with ${attribute}`, async ({ page }) => {
+    await page.route("**/link-compatibility", route => route.fulfill({
+      contentType: "text/html",
+      body: `<meta charset="utf-8"><a href="https://www.jobplanet.co.kr/search?query=test" ${attribute}="샘플기업"><span>기업 연결</span></a>`,
+    }));
+    await page.goto("/link-compatibility");
+    await page.evaluate(() => {
+      (window as any).sent = [];
+      (window as any).chrome = { runtime: { sendMessage: async (message: any) => {
+        (window as any).sent.push(message); return { ok: true };
+      } } };
+    });
+    await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
+    await page.getByText("기업 연결", { exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).sent)).toEqual([
+      { type: "startJobplanetLink", company: "샘플기업" },
+    ]);
+    await expect(page).toHaveURL(/link-compatibility$/);
+  });
+}
