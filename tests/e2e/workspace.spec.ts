@@ -241,7 +241,7 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
     new URL((await search.getAttribute("href"))!).searchParams.get("query"),
   ).toBe("샘플기업");
   await expect(search).toHaveAttribute("target", "_blank");
-  await expect(search).toHaveAttribute("data-boot-da-good-job-company", "샘플기업");
+  await expect(search).toHaveAttribute("data-boot-da-company", "샘플기업");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
@@ -294,7 +294,7 @@ test("Jobplanet page has an in-page confirmation button for the bound company", 
   ).toBeVisible();
   await page.getByRole("button", { name: "이 기업 페이지 연결하기" }).click();
   await expect(page.getByRole("status")).toContainText(
-    "연결 완료 · 붙다-굿잡에서 기업 정보를 확인해주세요.",
+    "연결 완료 · 붙다에서 기업 정보를 확인해주세요.",
   );
 });
 
@@ -341,7 +341,7 @@ test("late context responses cannot replace the panel after company navigation",
   ).toHaveCount(0);
 });
 
-for (const attribute of ["data-job-ledger-company", "data-boot-da-good-job-company"]) {
+for (const attribute of ["data-job-ledger-company", "data-boot-da-company", "data-boot-da-good-job-company"]) {
   test(`webapp content script binds company links with ${attribute}`, async ({ page }) => {
     await page.route("**/link-compatibility", route => route.fulfill({
       contentType: "text/html",

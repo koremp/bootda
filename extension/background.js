@@ -86,7 +86,7 @@ chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial
 
 // Auth tokens stay in app cookies. New connections use host-permitted requests;
 // legacy connections retain their same-origin web-app tab transport.
-const syncOrigins=['https://boot-da-good-job.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
+const syncOrigins=['https://boot-da.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
@@ -96,7 +96,7 @@ async function appRequest(connection,path,body){
   try{
    const response=await fetch(connection.origin+(path==='/api/applications'?'/api/extension/applications':path),{
     method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',signal:controller.signal,
-    headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,
+    headers:body?{'Content-Type':'application/json','X-Boot-Da':'1'}:{},body:body?JSON.stringify(body):undefined,
    });
    const data=await response.json();
    if(!response.ok)throw Error(response.status===401?'로그인이 만료되었습니다. 확장에서 다시 로그인하세요.':data.error||'확장 동기화 요청 실패');
@@ -109,10 +109,10 @@ async function appRequest(connection,path,body){
  const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(path,body)=>{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
   try{
-   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
+   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Boot-Da':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
    const data=await response.json();
    if(!response.ok)return {error:data.error||'웹앱 요청 실패',status:response.status};
-   if(body)window.dispatchEvent(new Event('boot-da-good-job-synced'));
+   if(body)window.dispatchEvent(new Event('boot-da-synced'));
    return data;
   }catch(error){return {error:'웹앱 연결 실패: '+(error.message||String(error))};}finally{clearTimeout(timer);}
  },args:[path,body||null]});
@@ -207,7 +207,7 @@ async function handleSyncMessage(message){
   // Only an explicit connection to the same verified production DB may rebind
   // previously approved batches. Keep batch IDs for server-side idempotency.
   let migrated=0;
-  if(message.origin==='https://boot-da-good-job.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
+  if(message.origin==='https://boot-da.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
    const {syncOutbox:jobs=[]}=await chrome.storage.local.get('syncOutbox');
    if(!Array.isArray(jobs))throw Error('전송 대기 목록을 확인해주세요.');
    const updated=jobs.map(job=>{
@@ -241,7 +241,7 @@ if(chrome.runtime.onStartup)chrome.runtime.onStartup.addListener(()=>syncSerial(
 async function handleCompanyLink(message,sender){
  const senderUrl=new URL(sender.tab?.url||'about:blank');
  if(message.type==='startJobplanetLink'){
-  if(!syncOrigins.includes(senderUrl.origin))throw Error('붙다-굿잡 웹앱에서 시작해주세요.');
+  if(!syncOrigins.includes(senderUrl.origin))throw Error('붙다 웹앱에서 시작해주세요.');
   const company=String(message.company||'').normalize('NFKC').trim();if(!company||company.length>100)throw Error('회사명을 확인해주세요.');
   const account=await appRequest({origin:senderUrl.origin},'/api/account');if(!account.userId)throw Error('웹앱에 로그인하세요.');
   const tab=await chrome.tabs.create({url:'about:blank'});
@@ -254,7 +254,7 @@ async function handleCompanyLink(message,sender){
  if(senderUrl.origin!=='https://www.jobplanet.co.kr')throw Error('잡플래닛 페이지에서만 연결할 수 있습니다.');
  const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
  const context=jobplanetLinks[String(sender.tab?.id)]||jobplanetLinks[String(sender.tab?.openerTabId)];
- if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('붙다-굿잡에서 회사명을 우클릭해 검색을 시작해주세요.');
+ if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('붙다에서 회사명을 우클릭해 검색을 시작해주세요.');
  if(!jobplanetLinks[String(sender.tab.id)]){jobplanetLinks[String(sender.tab.id)]={...context};await chrome.storage.session.set({jobplanetLinks});}
  if(message.type==='jobplanetLinkContext')return {ok:true,company:context.company,selection:!!context.requestId};
  if(context.requestId){
@@ -300,7 +300,7 @@ chrome.tabs.onRemoved.addListener(tabId=>{syncSerial(async()=>{const {jobplanetL
 
 async function lookupWithSession(message,sender){
  const origin=new URL(sender.tab?.url||'about:blank').origin;
- if(!syncOrigins.includes(origin))throw Error('붙다-굿잡에서 검색해주세요.');
+ if(!syncOrigins.includes(origin))throw Error('붙다에서 검색해주세요.');
  if(message.input?.company){
   if(typeof message.requestId!=='string'||message.requestId.length>100)throw Error('검색 요청을 확인해주세요.');
   return syncSerial(()=>handleCompanyLink({type:'startJobplanetLink',company:message.input.company,requestId:message.requestId},sender));

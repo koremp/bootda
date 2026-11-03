@@ -162,7 +162,7 @@ export default function CompanyDialog({
       <a
         className="my-6 flex items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary"
         href={jobplanetSearch(company)}
-        data-boot-da-good-job-company={company}
+        data-boot-da-company={company}
         data-job-ledger-company={company}
         target="_blank"
         rel="noreferrer"

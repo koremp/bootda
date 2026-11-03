@@ -51,7 +51,7 @@ document.addEventListener("boot-jobplanet-request", async (event) => {
       input.action === "ping" && response?.ok
         ? { result: { state: "ready", version: response.version } }
         : response || {
-            error: "붙다-굿잡 확장의 백그라운드가 응답하지 않습니다.",
+            error: "붙다 확장의 백그라운드가 응답하지 않습니다.",
           },
     );
   } catch (error) {
@@ -65,11 +65,12 @@ document.addEventListener(
     const link =
       event.target instanceof Element
         ? event.target.closest(
-            "a[data-boot-da-good-job-company],a[data-job-ledger-company]",
+            "a[data-boot-da-company],a[data-boot-da-good-job-company],a[data-job-ledger-company]",
           )
         : null;
     if (!link || event.button !== 0 || !event.isTrusted) return;
     const company =
+      link.getAttribute("data-boot-da-company") ||
       link.getAttribute("data-boot-da-good-job-company") ||
       link.getAttribute("data-job-ledger-company");
     if (!company) return;
@@ -82,10 +83,10 @@ document.addEventListener(
       if (response?.error) throw Error(response.error);
       if (!response?.ok) throw Error("확장을 새로고침해주세요.");
     } catch (error) {
-      let notice = document.getElementById("boot-da-good-job-link-notice");
+      let notice = document.getElementById("boot-da-link-notice");
       if (!notice) {
         notice = document.createElement("div");
-        notice.id = "boot-da-good-job-link-notice";
+        notice.id = "boot-da-link-notice";
         notice.setAttribute("role", "alert");
         Object.assign(notice.style, {
           position: "fixed",

@@ -1,5 +1,5 @@
 import Link from "next/link";
-export const metadata = { title: "이용약관 · 붙다-굿잡" };
+export const metadata = { title: "이용약관 · 붙다" };
 export default function TermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-sm leading-8">
@@ -11,14 +11,14 @@ export default function TermsPage() {
         버전 2026-11-03 · 시행일 2026년 11월 3일
       </p>
       <p>
-        운영자: 붙다굿잡 · 문의:{" "}
+        운영자: 붙다 · 문의:{" "}
         <a href="mailto:boot.da.good.job@gmail.com" className="underline">
           boot.da.good.job@gmail.com
         </a>
       </p>
       <h2 className="mt-8 text-lg font-semibold">1. 목적과 서비스</h2>
       <p>
-        붙다-굿잡은 이용자가 자신의 취업 지원 기록을 저장·편집·내보내고, Chrome
+        붙다은 이용자가 자신의 취업 지원 기록을 저장·편집·내보내고, Chrome
         확장에서 승인한 기록을 계정에 동기화하는 서비스입니다. 채용 플랫폼이나
         채용 기업을 대리하지 않으며 채용 결과를 보장하지 않습니다.
       </p>

@@ -158,7 +158,7 @@ export default async function LoginPage({
             </Link>
           </nav>
           <span className="text-[10px]">
-            © {new Date().getFullYear()} BootDa, Good Job
+            © {new Date().getFullYear()} BootDa
           </span>
         </footer>
       </div>
