@@ -62,6 +62,7 @@ export function useCloudLedger(userId: string) {
         refresh().catch((e) => setError(e.message));
     };
     window.addEventListener("focus", update);
+    window.addEventListener("boot-da-synced", update);
     window.addEventListener("boot-da-good-job-synced", update);
     window.addEventListener("job-ledger-synced", update);
     const timer = setInterval(update, 15000);
@@ -69,6 +70,7 @@ export function useCloudLedger(userId: string) {
       mounted.current = false;
       clearInterval(timer);
       window.removeEventListener("focus", update);
+      window.removeEventListener("boot-da-synced", update);
       window.removeEventListener("boot-da-good-job-synced", update);
       window.removeEventListener("job-ledger-synced", update);
     };
@@ -90,7 +92,7 @@ export function useCloudLedger(userId: string) {
     try {
       const response = await fetch("/api/applications", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
+        headers: { "Content-Type": "application/json", "X-Boot-Da": "1" },
         body: JSON.stringify({ mode, records, expectedUserId: userId }),
       });
       const body = await response.json();
@@ -137,7 +139,7 @@ export function useCloudLedger(userId: string) {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "X-Boot-Da-Good-Job": "1",
+              "X-Boot-Da": "1",
             },
             body: JSON.stringify({
               mode: "mutate",

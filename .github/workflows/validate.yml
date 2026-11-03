@@ -44,7 +44,7 @@ jobs:
         run: |
           $manifest = Get-Content extension/manifest.json -Raw | ConvertFrom-Json
           ./scripts/package-extension.ps1 -ExpectedTag "extension-v$($manifest.version)"
-          $zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD/dist/boot-da-good-job-extension-$($manifest.version).zip")
+          $zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD/dist/bootda-extension-$($manifest.version).zip")
           try {
             if (-not $zip.GetEntry('manifest.json')) { throw 'Missing root manifest.json' }
           } finally { $zip.Dispose() }

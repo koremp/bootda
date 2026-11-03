@@ -1,8 +1,8 @@
-# 붙다-굿잡 · BootDa, Good Job
+# 붙다 · BootDa
 
 취업 지원 내역을 모아 관리하는 Next.js 웹앱과 Chrome 확장 프로그램입니다. 지원 기록은 로그인한 계정의 Supabase DB에 저장하며, 확장에서 미리보고 승인한 기록을 웹앱에 동기화합니다.
 
-운영 주소: https://boot-da-good-job.vercel.app
+운영 주소: https://boot-da.vercel.app
 
 ## 주요 기능
 

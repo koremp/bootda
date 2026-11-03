@@ -1,6 +1,6 @@
 # Supabase 로그인 설정
 
-boot-da-good-job 프로젝트: https://supabase.com/dashboard/project/rqsibkflmxdsynxwqdvi
+boot-da 프로젝트: https://supabase.com/dashboard/project/rqsibkflmxdsynxwqdvi
 조직: koremp's Org / 리전: 서울 (ap-northeast-2)
 
 ## 구현된 기능
@@ -108,14 +108,14 @@ Google 로그인은 `queryParams: {scope: 'openid email'}`로 Supabase의 기본
 
 ## Vercel 운영 인증 URL 설정값
 
-운영 도메인: https://boot-da-good-job.vercel.app
+운영 도메인: https://boot-da.vercel.app
 
 Supabase Authentication → URL Configuration에서 아래 값을 저장해야 합니다. 이 문서의 값은 설정 지침이며 원격 적용 여부를 보장하지 않습니다.
 
-- Site URL: `https://boot-da-good-job.vercel.app`
-- Redirect URLs에 `https://boot-da-good-job.vercel.app/auth/callback` 추가
-- token_hash 이메일 인증용 `https://boot-da-good-job.vercel.app/auth/confirm` 추가
-- 확장 로그인용 `https://boot-da-good-job.vercel.app/auth/extension/callback` 추가
+- Site URL: `https://boot-da.vercel.app`
+- Redirect URLs에 `https://boot-da.vercel.app/auth/callback` 추가
+- token_hash 이메일 인증용 `https://boot-da.vercel.app/auth/confirm` 추가
+- 확장 로그인용 `https://boot-da.vercel.app/auth/extension/callback` 추가
 - 기존 로컬 개발 Redirect URLs는 유지
 
 Google 로그인 후 `job-ledger-psi.vercel.app`으로 이동한다면 위 Site URL과 Redirect URLs를 확인하세요. 앱은 현재 접속 주소를 `redirectTo`로 전달하므로, 앱 코드 변경만으로 Supabase의 이전 기본 주소를 갱신할 수는 없습니다. 이 설정은 Supabase 대시보드에서 별도로 저장해야 합니다.

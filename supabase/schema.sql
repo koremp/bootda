@@ -1,4 +1,4 @@
--- Schema snapshot applied to the remote boot-da-good-job project.
+-- Schema snapshot applied to the remote boot-da project.
 create table public.applications (
  user_id uuid not null references auth.users(id) on delete cascade,
  record_key text not null check (record_key ~ '^[a-f0-9]{64}$'),

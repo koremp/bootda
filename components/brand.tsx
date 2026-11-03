@@ -7,9 +7,9 @@ export function Brand() {
     >
       <Image src="/logo.svg" alt="" width={32} height={32} className="size-8" />
       <span>
-        붙다-굿잡
+        붙다
         <span className="ml-2 text-xs font-normal tracking-normal text-muted-foreground">
-          BootDa, Good Job
+          BootDa
         </span>
       </span>
     </a>
