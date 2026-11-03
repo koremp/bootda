@@ -22,6 +22,7 @@ import {
 import { parseCSV } from "../shared/core.mjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -152,13 +153,26 @@ function RecordEditor({
               )}
             >
               {labels[f]}
-              <Input
-                type={f === "appliedAt" ? "date" : f === "url" ? "url" : "text"}
-                required={f === "company" || f === "position"}
-                maxLength={2000}
-                value={String(draft[f] ?? "")}
-                onChange={(e) => setDraft({ ...draft, [f]: e.target.value })}
-              />
+              {f === "notes" ? (
+                <Textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={draft.notes}
+                  onChange={(e) =>
+                    setDraft({ ...draft, notes: e.target.value })
+                  }
+                />
+              ) : (
+                <Input
+                  type={
+                    f === "appliedAt" ? "date" : f === "url" ? "url" : "text"
+                  }
+                  required={f === "company" || f === "position"}
+                  maxLength={2000}
+                  value={String(draft[f] ?? "")}
+                  onChange={(e) => setDraft({ ...draft, [f]: e.target.value })}
+                />
+              )}
             </label>
           ))}
         </fieldset>
@@ -1217,16 +1231,26 @@ export default function Ledger({
                       <TableCell className="max-w-52">
                         <Input
                           aria-label={`${r.company} notes`}
+                          title={r.notes || undefined}
                           key={r.notes}
                           defaultValue={r.notes}
-                          className="h-8 min-w-36 border-transparent px-2 text-xs shadow-none hover:border-input"
+                          maxLength={2000}
+                          className="h-8 min-w-36 truncate border-transparent px-2 text-xs shadow-none hover:border-input"
                           placeholder="메모 남기기…"
                           onBlur={(e) => {
-                            if (e.target.value !== r.notes)
+                            if (
+                              e.target.value !== r.notes.replace(/[\r\n]/g, "")
+                            )
                               void update(i, { notes: e.target.value });
                           }}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") e.currentTarget.blur();
+                            if (
+                              e.key === "Enter" &&
+                              !e.nativeEvent.isComposing
+                            ) {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            }
                           }}
                         />
                         {!!r.history?.length && (
@@ -1304,7 +1328,7 @@ export default function Ledger({
           <p>
             {board
               ? "드래그 또는 상태 메뉴로 지원 단계를 바꿀 수 있습니다."
-              : "메모는 Enter 또는 포커스를 옮기면 저장됩니다. 편집 버튼으로 모든 항목을 수정할 수 있습니다."}
+              : "메모는 Enter 또는 포커스를 옮기면 저장됩니다. 여러 줄 메모는 관리의 편집 버튼에서 작성할 수 있습니다."}
             <br />
             회사명 표기를 정리해 같은 회사를 묶습니다. 법인이 다른 경우 회사명을
             구분해서 기록해주세요.
