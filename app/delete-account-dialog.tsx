@@ -28,7 +28,7 @@ export default function DeleteAccountDialog({
     try {
       const response = await fetch("/api/account", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
+        headers: { "Content-Type": "application/json", "X-Boot-Da": "1" },
         body: JSON.stringify({ expectedUserId: userId, confirmation }),
       });
       const result = await response.json();

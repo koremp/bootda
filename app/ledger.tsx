@@ -1337,7 +1337,7 @@ export default function Ledger({
             href={jobplanetSearch(companyMenu.company)}
             target="_blank"
             rel="noopener noreferrer"
-            data-boot-da-good-job-company={companyMenu.company}
+            data-boot-da-company={companyMenu.company}
             data-job-ledger-company={companyMenu.company}
             onClick={() => setCompanyMenu(null)}
             className="flex items-center gap-2 rounded-md p-2.5 text-xs outline-none hover:bg-muted focus:bg-muted"

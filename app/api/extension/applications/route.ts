@@ -15,7 +15,8 @@ const json = (error: string, status: number) =>
 export async function POST(request: Request) {
   if (
     !extensionOrigin(request.headers.get("origin")) ||
-    request.headers.get("x-boot-da-good-job") !== "1" ||
+    (request.headers.get("x-boot-da") !== "1" &&
+      request.headers.get("x-boot-da-good-job") !== "1") ||
     request.headers.get("content-type")?.split(";")[0] !== "application/json"
   ) {
     return json("허용되지 않은 확장 요청입니다.", 403);
