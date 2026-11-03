@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus
 const message=s=>$('message').textContent=s;
 document.querySelector('h2').append(document.createTextNode(' · v'+chrome.runtime.getManifest().version));
 async function existing(){const saved=await chrome.storage.local.get('records');const rows=saved?.records??[];if(!Array.isArray(rows))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');return rows;}
-$('scan').onclick=async()=>{try{$('confirm').disabled=true;pending=[];$('preview').replaceChildren();$('scan').disabled=true;message('지원 기록 수집 중입니다. 완료될 때까지 팝업을 열어두세요.');const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!Number.isInteger(tab?.id))throw Error('현재 탭을 찾지 못했습니다. 지원내역 목록을 열고 다시 눌러주세요.');const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractVisibleApplications,args:[true]});if(result?.error)throw Error(result.error.message||String(result.error));const payload=result?.result;if(payload?.error)throw Error(payload.error);if(!payload||!Array.isArray(payload.records))throw Error('페이지에서 수집 결과를 받지 못했습니다. 확장 버전을 확인하고 사람인 지원내역 목록을 새로고침한 뒤 다시 눌러주세요.');await showPayload(payload);}catch(e){message(e.message||String(e));}finally{$('scan').disabled=false;}};
+$('scan').onclick=async()=>{try{$('confirm').disabled=true;pending=[];$('preview').replaceChildren();$('scan').disabled=true;message('지원 기록 수집 중입니다. 완료될 때까지 팝업을 열어두세요.');const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!Number.isInteger(tab?.id))throw Error('현재 탭을 찾지 못했습니다. 지원내역 목록을 열고 다시 눌러주세요.');if(/^https:\/\/(www\.)?wanted\.co\.kr\/status\/applications\/applied(?:[/?]|$)/.test(tab.url||'')){await $('navigate').onclick();return;}const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractVisibleApplications,args:[true]});if(result?.error)throw Error(result.error.message||String(result.error));const payload=result?.result;if(payload?.error)throw Error(payload.error);if(!payload||!Array.isArray(payload.records))throw Error('페이지에서 수집 결과를 받지 못했습니다. 확장 버전을 확인하고 지원내역 목록을 새로고침한 뒤 다시 눌러주세요.');await showPayload(payload);}catch(e){message(e.message||String(e));}finally{$('scan').disabled=false;await refreshNavigation();}};
 let saving=false;
 $('confirm').onclick=async()=>{
  if(saving)return;
@@ -35,7 +35,7 @@ async function refreshNavigation(){
  if(!chrome.storage.session)return;
  const {navigationJob:job}=await chrome.storage.session.get('navigationJob');if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
  $('navigate').disabled=saving||job.status==='running';$('scan').disabled=saving||job.status==='running';$('stopNavigation').disabled=job.status!=='running';
- $('navigationStatus').textContent=job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중. 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
+ $('navigationStatus').textContent=job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
  if(!saving&&job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
 }
 $('navigate').onclick=async()=>{try{
@@ -45,19 +45,27 @@ $('navigate').onclick=async()=>{try{
  $('navigationStatus').textContent='페이지 이동 수집 시작 중…';
  const response=await navigationMessage({type:'startNavigation',tabId:tab.id});
  if(response?.error)throw Error(response.error);await refreshNavigation();
-}catch(error){message(error.message||String(error));}};
+}catch(error){$('navigationStatus').textContent='수집을 시작하지 못했습니다: '+(error.message||String(error));message(error.message||String(error));}};
 $('stopNavigation').onclick=async()=>{try{await navigationMessage({type:'stopNavigation'});await refreshNavigation();}catch(error){message(error.message||String(error));}};
 if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes.navigationJob)refreshNavigation().catch(error=>message(error.message));});
 refreshNavigation().catch(error=>message(error.message));
+setInterval(()=>refreshNavigation().catch(error=>message(error.message)),1000);
 
+async function navigationReply(request,timeoutMs){
+ let timer;
+ try{return await Promise.race([
+  chrome.runtime.sendMessage(request),
+  new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('확장 수집기 응답 시간이 초과되었습니다. 확장을 새로고침하고 다시 실행해주세요.')),timeoutMs);})
+ ]);}finally{clearTimeout(timer);}
+}
 async function navigationMessage(request){
  const manifest=chrome.runtime.getManifest();
  const recovery='chrome://extensions에서 이 확장의 새로고침(↻)을 누르고 팝업을 다시 여세요. 계속 실패하면 확장 상세 정보의 설치 경로가 현재 프로젝트의 extension 폴더인지 확인하고, 오류 항목의 Service worker 등록 오류를 확인해주세요. 기존 확장은 삭제하지 마세요.';
  if(manifest.background?.service_worker!=='background.js')throw Error('현재 설치된 확장에 페이지 이동 수집기가 등록되지 않았습니다. manifest.json을 포함한 전체 파일을 교체해야 합니다. '+recovery);
  try{
-   const health=await chrome.runtime.sendMessage({type:'navigationPing'});
+   const health=await navigationReply({type:'navigationPing'},5000);
    if(!health?.ok||health.version!==manifest.version)throw Error('Receiving end does not exist');
-   const response=await chrome.runtime.sendMessage(request);
+   const response=await navigationReply(request,request.type==='startNavigation'?15000:60000);
    if(!response)throw Error('Receiving end does not exist');
    return response;
  }catch(error){

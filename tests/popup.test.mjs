@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {preview,merge,key} from '../shared/core.mjs';
-const popupCode=readFileSync(new URL('../extension/popup.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/,'');
+const popupCode=readFileSync(new URL('../extension/popup.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,'');
 const extractCode=readFileSync(new URL('../extension/extract.js',import.meta.url),'utf8');
 function setup(results,{storage={},tabs=[{id:1}]}={}){
  const w=new JSDOM(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8'),{url:'https://extension.test',runScripts:'outside-only'}).window;
@@ -100,4 +100,19 @@ test('missing save acknowledgement never reports successful DB synchronization',
  await w.document.getElementById('scan').onclick();await w.document.getElementById('confirm').onclick();
  assert.match(w.document.getElementById('message').textContent,/저장 완료 응답을 받지 못했습니다/);
  assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
+});
+
+
+test('navigation startup error replaces the starting status rather than leaving it stuck',async()=>{
+ const {w}=setup([]);
+ w.chrome.runtime.getManifest=()=>({version:'1.11.1',background:{service_worker:'background.js'}});
+ w.chrome.runtime.sendMessage=async request=>request.type==='navigationPing'?{ok:true,version:'1.11.1'}:{error:'원티드 사이트 접근 권한이 필요합니다.'};
+ await w.document.getElementById('navigate').onclick();assert.match(w.document.getElementById('navigationStatus').textContent,/시작하지 못했습니다.*접근 권한/);w.close();
+});
+
+test('unresponsive background handshake times out and replaces startup status',async()=>{
+ const {w}=setup([]);w.chrome.runtime.getManifest=()=>({version:'1.11.1',background:{service_worker:'background.js'}});
+ w.chrome.runtime.sendMessage=()=>new Promise(()=>{});
+ const native=w.setTimeout.bind(w);w.setTimeout=fn=>native(fn,0);
+ await w.document.getElementById('navigate').onclick();assert.match(w.document.getElementById('navigationStatus').textContent,/응답 시간이 초과/);w.close();
 });
