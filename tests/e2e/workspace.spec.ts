@@ -81,6 +81,11 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
+  // Automatic enrichment increments record revisions. Open the confirmation
+  // only after it settles so this test exercises deletion, not stale-edit refusal.
+  await expect(
+    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
+  ).toBeVisible({ timeout: 10000 });
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
