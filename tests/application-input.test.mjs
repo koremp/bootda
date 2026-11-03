@@ -13,19 +13,20 @@ test('cloud input rejects impossible dates, malformed history and stale mutation
  assert.throws(()=>parseBatch({mode:'import',records:Array(5001).fill(row)}));
 });
 test('API write guard blocks cross-origin requests and oversized streaming bodies',async()=>{
- const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Boot-Da-Good-Job':'1',...headers},body:'{}'});
- assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}})),true);
+ const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Boot-Da':'1',...headers},body:'{}'});
+ assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Boot-Da':'1'}})),true);
  assert.equal(validWriteOrigin(request('http://127.0.0.1:3000')),true);assert.equal(validWriteOrigin(request('https://evil.example')),false);
- assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Boot-Da-Good-Job':'0'})),false);
+ assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Boot-Da':'0'})),false);
  await assert.rejects(()=>readBody(new Request('http://localhost',{method:'POST',body:'x'.repeat(2000001)})),/2MB/);
 });
 
-test('legacy clients retain write access only with same-origin JSON requests',()=>{
- const request=(origin,header='1',type='application/json')=>new Request('https://boot-da-good-job.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,'X-Job-Ledger':header},body:'{}'});
- assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app')),true);
+for (const headerName of ['X-Boot-Da', 'X-Boot-Da-Good-Job', 'X-Job-Ledger'])
+test(`clients using ${headerName} retain write access only with same-origin JSON requests`,()=>{
+ const request=(origin,header='1',type='application/json')=>new Request('https://boot-da.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,[headerName]:header},body:'{}'});
+ assert.equal(validWriteOrigin(request('https://boot-da.vercel.app')),true);
  assert.equal(validWriteOrigin(request('https://evil.example')),false);
- assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app.evil.example')),false);
- assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app','0')),false);
- assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app','1','text/plain')),false);
- assert.equal(validWriteOrigin(new Request('https://boot-da-good-job.vercel.app/api/applications',{headers:{Origin:'https://boot-da-good-job.vercel.app','Content-Type':'application/json'}})),false);
+ assert.equal(validWriteOrigin(request('https://boot-da.vercel.app.evil.example')),false);
+ assert.equal(validWriteOrigin(request('https://boot-da.vercel.app','0')),false);
+ assert.equal(validWriteOrigin(request('https://boot-da.vercel.app','1','text/plain')),false);
+ assert.equal(validWriteOrigin(new Request('https://boot-da.vercel.app/api/applications',{headers:{Origin:'https://boot-da.vercel.app','Content-Type':'application/json'}})),false);
 });

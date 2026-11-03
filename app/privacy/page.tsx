@@ -1,5 +1,5 @@
 import Link from "next/link";
-export const metadata = { title: "개인정보 처리방침 · 붙다-굿잡" };
+export const metadata = { title: "개인정보 처리방침 · 붙다" };
 export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-sm leading-8">
@@ -63,7 +63,7 @@ export default function PrivacyPage() {
         적용되지 않습니다.
       </p>
       <h2 className="mt-8 text-lg font-semibold">7. 개인정보 보호책임자 및 문의</h2>
-      <p>운영자: 붙다굿잡 · 개인정보 보호책임자: 임도균</p>
+      <p>운영자: 붙다 · 개인정보 보호책임자: 임도균</p>
       <p>
         개인정보 열람·정정·삭제·처리정지
         및 동의 철회 요청은 아래 이메일로 접수할 수 있습니다. 본인 확인 후
