@@ -69,6 +69,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(message.type==='jobplanetBridgePing'){
   const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,version:chrome.runtime.getManifest().version}:{error:'허용되지 않은 페이지입니다.'});return;
  }
+ if(message.type==='extensionLogin'){
+  if(sender.tab){respond({error:'확장 팝업에서 로그인해주세요.'});return;}
+  extensionLogin(message.origin).then(respond,error=>respond({error:error.message||String(error)}));return true;
+ }
  if(['saveApproved','connectSync','checkSyncAccount','disconnectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(['startJobplanetLink','jobplanetLinkContext','linkJobplanetCompany'].includes(message.type)){syncSerial(()=>handleCompanyLink(message,sender)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(message.type==='navigationPing'){respond({ok:true,version:chrome.runtime.getManifest().version});return;}
