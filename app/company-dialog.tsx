@@ -38,7 +38,7 @@ export default function CompanyDialog({
     try {
       const response = await fetch("/api/jobplanet", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Job-Ledger": "1" },
+        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
         body: JSON.stringify({ company }),
       });
       const result = await response.json();
@@ -79,7 +79,7 @@ export default function CompanyDialog({
     try {
       const res = await fetch("/api/jobplanet", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Job-Ledger": "1" },
+        headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
         body: JSON.stringify({ url: info.url }),
       });
       const data = await res.json();
@@ -148,7 +148,7 @@ export default function CompanyDialog({
       <a
         className="my-6 flex items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary"
         href={jobplanetSearch(company)}
-        data-job-ledger-company={company}
+        data-boot-da-good-job-company={company}
         target="_blank"
         rel="noreferrer"
       >

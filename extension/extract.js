@@ -38,7 +38,7 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
   const visible=el=>{if(!el)return false;const s=getComputedStyle(el),r=el.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&(!el.checkVisibility||el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));};
   // Real Saramin adapter is based on user-provided HTML, not a live-site guarantee.
   const adapters={saramin:{row:'.application-row',company:'.company',position:'.position',date:'.date',status:'.status'},wanted:{row:'.application-card',company:'.company-name',position:'.job-title',date:'.applied-date',status:'.application-status'}};
-  let source=doc.querySelector('meta[name="job-ledger-fixture"]')?.getAttribute('content');
+  let source=doc.querySelector('meta[name="boot-da-good-job-fixture"]')?.getAttribute('content');
   const local=['localhost','127.0.0.1'].includes(location.hostname)||location.protocol==='file:';
   const saramin=location.protocol==='https:'&&['www.saramin.co.kr','saramin.co.kr'].includes(location.hostname);
   const certificate=saramin&&location.pathname==='/zf_user/persons/certificate';

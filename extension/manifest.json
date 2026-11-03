@@ -16,7 +16,7 @@
     "service_worker": "background.js"
   },
   "host_permissions": [
-    "https://job-ledger-psi.vercel.app/*",
+    "https://boot-da-good-job.vercel.app/*",
     "https://www.saramin.co.kr/*",
     "https://saramin.co.kr/*",
     "http://127.0.0.1:3000/*",
@@ -30,7 +30,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://job-ledger-psi.vercel.app/*",
+        "https://boot-da-good-job.vercel.app/*",
         "http://127.0.0.1:3000/*",
         "http://localhost:3000/*"
       ],

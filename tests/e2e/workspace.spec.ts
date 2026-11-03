@@ -231,7 +231,7 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
     new URL((await search.getAttribute("href"))!).searchParams.get("query"),
   ).toBe("샘플기업");
   await expect(search).toHaveAttribute("target", "_blank");
-  await expect(search).toHaveAttribute("data-job-ledger-company", "샘플기업");
+  await expect(search).toHaveAttribute("data-boot-da-good-job-company", "샘플기업");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });

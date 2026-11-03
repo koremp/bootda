@@ -76,13 +76,13 @@ beforeEach(() => {
     ],
   });
 });
-function request(body: any, origin = "https://job-ledger-psi.vercel.app") {
-  return new Request("https://job-ledger-psi.vercel.app/api/company-link", {
+function request(body: any, origin = "https://boot-da-good-job.vercel.app") {
+  return new Request("https://boot-da-good-job.vercel.app/api/company-link", {
     method: "POST",
     headers: {
       Origin: origin,
       "Content-Type": "application/json",
-      "X-Job-Ledger": "1",
+      "X-Boot-Da-Good-Job": "1",
     },
     body: JSON.stringify(body),
   });

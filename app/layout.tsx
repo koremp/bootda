@@ -1,5 +1,6 @@
 import "./style.css";
 import localFont from "next/font/local";
+import SiteFooter from "@/components/site-footer";
 const pretendard = localFont({
   src: "../public/fonts/PretendardVariable.woff2",
   weight: "100 900",
@@ -13,7 +14,7 @@ export const metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko" className={pretendard.variable}>
-      <body>{children}</body>
+      <body>{children}<SiteFooter /></body>
     </html>
   );
 }

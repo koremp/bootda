@@ -63,7 +63,7 @@ export function useCompanyLinks(
       try {
         const response = await fetch("/api/jobplanet", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Job-Ledger": "1" },
+          headers: { "Content-Type": "application/json", "X-Boot-Da-Good-Job": "1" },
           body: JSON.stringify({ company: group.name }),
         });
         const result = await response.json();

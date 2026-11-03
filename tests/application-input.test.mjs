@@ -13,9 +13,9 @@ test('cloud input rejects impossible dates, malformed history and stale mutation
  assert.throws(()=>parseBatch({mode:'import',records:Array(5001).fill(row)}));
 });
 test('API write guard blocks cross-origin requests and oversized streaming bodies',async()=>{
- const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Job-Ledger':'1',...headers},body:'{}'});
- assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Job-Ledger':'1'}})),true);
+ const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Boot-Da-Good-Job':'1',...headers},body:'{}'});
+ assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}})),true);
  assert.equal(validWriteOrigin(request('http://127.0.0.1:3000')),true);assert.equal(validWriteOrigin(request('https://evil.example')),false);
- assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Job-Ledger':'0'})),false);
+ assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Boot-Da-Good-Job':'0'})),false);
  await assert.rejects(()=>readBody(new Request('http://localhost',{method:'POST',body:'x'.repeat(2000001)})),/2MB/);
 });

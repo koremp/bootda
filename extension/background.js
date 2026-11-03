@@ -61,7 +61,7 @@ chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial
 
 // The extension never receives a Supabase access token. Requests run inside the
 // linked web-app tab using that tab's same-origin authenticated cookies.
-const syncOrigins=['https://job-ledger-psi.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
+const syncOrigins=['https://boot-da-good-job.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
@@ -71,10 +71,10 @@ async function appRequest(connection,path,body){
  const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(path,body)=>{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
   try{
-   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Job-Ledger':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
+   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
    const data=await response.json();
    if(!response.ok)return {error:data.error||'웹앱 요청 실패',status:response.status};
-   if(body)window.dispatchEvent(new Event('job-ledger-synced'));
+   if(body)window.dispatchEvent(new Event('boot-da-good-job-synced'));
    return data;
   }catch(error){return {error:'웹앱 연결 실패: '+(error.message||String(error))};}finally{clearTimeout(timer);}
  },args:[path,body||null]});

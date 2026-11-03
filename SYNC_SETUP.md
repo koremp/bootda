@@ -3,7 +3,7 @@
 - 회사 연결 대상은 `chrome.storage.session`에 보관하여 Chrome 재시작 뒤 재사용된 탭 ID가 과거 연결 대상을 이어받지 않도록 했습니다.
 - 연결 버튼에 표시된 기업 ID와 클릭 시 실제 탭의 기업 ID가 다르면 저장을 거절합니다. 페이지 이동 중 늦게 도착한 응답은 연결 패널을 덮어쓰지 않습니다.
 - 같은 기업의 리뷰 URL과 기본 URL은 하나의 기업 ID로 비교합니다. 동일 기업을 다시 연결할 때 평점·리뷰 수·실제 조회 시각을 보존합니다.
-- 배포용 확장: `job-ledger-extension-1.7.1.zip`. 웹앱과 확장 새로고침 후 사용하세요.
+- 배포용 확장: [GitHub Releases](https://github.com/koremp/job-ledger/releases)의 확장 ZIP(첫 게시 전에는 저장소의 `extension` 폴더 사용). 웹앱과 확장 새로고침 후 사용하세요.
 
 # 지원 기록 DB 저장 및 확장 자동 동기화
 
@@ -49,7 +49,7 @@ localhost를 사용한다면 웹앱 주소와 팝업의 주소 선택을 모두 
 
 확장은 Google/Kakao/Supabase 토큰을 저장하거나 받지 않습니다. 허용된 웹앱 탭에서 같은 출처의 `/api/applications` 요청을 실행해 웹앱 로그인 쿠키를 사용합니다. 서버는 `getUser()`로 사용자를 검증하고 승인 당시 계정 ID와 비교합니다. 교차 출처 요청은 거절하며 모든 API 응답은 캐시하지 않습니다. DB 함수는 SECURITY INVOKER로 실행되어 RLS를 따릅니다. service_role 키는 사용하지 않습니다.
 
-허용된 웹앱 주소는 운영용 `https://job-ledger-psi.vercel.app`과 개발용 `http://127.0.0.1:3000`, `http://localhost:3000`입니다. 다른 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
+허용된 웹앱 주소는 운영용 `https://boot-da-good-job.vercel.app`과 개발용 `http://127.0.0.1:3000`, `http://localhost:3000`입니다. 다른 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
 
 ## 기존 웹앱 데이터 이전
 
@@ -66,11 +66,11 @@ localhost를 사용한다면 웹앱 주소와 팝업의 주소 선택을 모두 
 
 ## 운영 도메인 (확장 v1.5.1)
 
-- 운영 웹앱: https://job-ledger-psi.vercel.app
+- 운영 웹앱: https://boot-da-good-job.vercel.app
 - `extension` 폴더를 로드한 Chrome 확장을 새로고침하고 운영 웹앱에서 로그인합니다.
 - 팝업에서 **지원 기록장 (운영)** 선택 → **웹앱 계정 연결**을 누릅니다. 기존 로컬 연결은 자동 변경하지 않습니다.
 - 운영 HTTPS 주소만 추가 허용하며 기존 로컬 개발 주소도 유지합니다.
-- `job-ledger-extension-1.5.1.zip`은 운영 도메인을 포함한 배포용 확장입니다.
+- 최신 확장 배포 파일은 [GitHub Releases](https://github.com/koremp/job-ledger/releases)에서 제공합니다.
 
 ## v1.6.0 계정 연결 페이지
 
@@ -85,7 +85,7 @@ localhost를 사용한다면 웹앱 주소와 팝업의 주소 선택을 모두 
 
 ## v1.7.0 회사 우클릭 → 잡플래닛 기업 페이지 연결
 
-1. `job-ledger-extension-1.7.0.zip`을 풀어 기존 확장 폴더의 파일을 갱신하고 확장을 새로고침합니다. 새로 추가된 잡플래닛 사이트 접근 권한을 허용합니다.
+1. [GitHub Releases](https://github.com/koremp/job-ledger/releases)에서 받은 확장 ZIP을 풀어 기존 확장 폴더의 파일을 갱신하고 확장을 새로고침합니다. 새로 추가된 잡플래닛 사이트 접근 권한을 허용합니다.
 2. 로그인한 지원 기록장 웹앱 탭도 새로고침합니다.
 3. 회사명을 우클릭해 **잡플래닛에서 찾아 연결**을 누릅니다.
 4. 잡플래닛 검색 결과에서 회사명·업종·주소를 확인하고 정확한 기업 페이지를 엽니다.

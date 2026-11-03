@@ -26,12 +26,12 @@ test('sync rejects unapproved origins and never uploads unbound old local rows i
 });
 
 test('production origin connects and syncs while lookalike domains are rejected',async()=>{
- const productionOrigin='https://job-ledger-psi.vercel.app';
+ const productionOrigin='https://boot-da-good-job.vercel.app';
  const t=setup(productionOrigin);
  assert.equal((await t.send({type:'connectSync',origin:productionOrigin})).ok,true);
  assert.equal((await t.send({type:'syncApproved',records:[row]})).ok,true);
  assert.equal(t.sent.length,1);
- for(const deniedOrigin of ['http://job-ledger-psi.vercel.app','https://job-ledger-psi.vercel.app.evil.example','https://other.vercel.app']){
+ for(const deniedOrigin of ['http://boot-da-good-job.vercel.app','https://boot-da-good-job.vercel.app.evil.example','https://other.vercel.app']){
   assert.match((await t.send({type:'connectSync',origin:deniedOrigin})).error,/허용/);
  }
  const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
