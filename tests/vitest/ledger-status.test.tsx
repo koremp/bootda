@@ -203,3 +203,33 @@ it("sorts dates in both directions with missing dates last and edits the origina
     });
   }
 });
+
+it("keeps multiline notes intact on table blur and exposes the full hover text", () => {
+  const original = mock.rows[0].notes;
+  mock.rows[0].notes = "첫 번째 줄\n두 번째 줄";
+  try {
+    render(<Ledger userId="test" />);
+    const input = screen.getByLabelText("가회사 notes");
+    expect(input.tagName).toBe("INPUT");
+    expect(input).toHaveClass("truncate");
+    expect(input).toHaveAttribute("title", mock.rows[0].notes);
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(mock.save).not.toHaveBeenCalled();
+  } finally {
+    mock.rows[0].notes = original;
+  }
+});
+
+it("edits and saves multiline notes from the management dialog", async () => {
+  render(<Ledger userId="test" />);
+  fireEvent.click(screen.getByLabelText("가회사 편집"));
+  const dialog = screen.getByRole("dialog");
+  const notes = within(dialog).getByLabelText("메모");
+  expect(notes.tagName).toBe("TEXTAREA");
+  expect(notes).toHaveClass("[field-sizing:content]");
+  fireEvent.change(notes, { target: { value: "면접 준비\n질문 목록" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /저장/ }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalled());
+  expect(mock.save.mock.calls[0][0][0].notes).toBe("면접 준비\n질문 목록");
+});
