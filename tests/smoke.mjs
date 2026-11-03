@@ -14,7 +14,13 @@ try {
  const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
  assert.ok(!html.includes('Kakao로 계속하기'));assert.ok(!html.includes('카카오로 계속하기'));
  assert.ok(html.includes('Chrome 확장과 지원 기록을 동기화하려면'));
- assert.ok(html.includes('확장에서 Google로 로그인하면 계정이 연결됩니다.'));
+ assert.ok(html.includes('확장의 계정 연결 설정에서 로그인 계정을'));
+ for(const path of ['/terms','/privacy']){
+  assert.ok(html.includes('href="'+path+'"'),'login must link to '+path);
+  const policy=await fetch(base+path);assert.equal(policy.status,200);
+  const policyHtml=await policy.text();assert.ok(policyHtml.includes('boot.da.good.job@gmail.com'));
+  if(path==='/privacy')assert.ok(policyHtml.includes('임도균'));
+ }
  const extensionStart=await fetch(base+'/auth/extension?return_url=https://evil.example&state=bad',{redirect:'manual'});assert.equal(extensionStart.status,400);
  const extensionCallback=await fetch(base+'/auth/extension/callback?code=bad',{redirect:'manual'});assert.equal(extensionCallback.status,400);
  const extensionDenied=await fetch(base+'/api/extension/applications',{method:'POST',headers:{Origin:'https://evil.example','Content-Type':'application/json','X-Boot-Da-Good-Job':'1'},body:'{}'});assert.equal(extensionDenied.status,403);
