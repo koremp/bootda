@@ -1,3 +1,14 @@
+import {preview, merge, key} from './core.mjs';
+
+// Revoke obsolete grants left by earlier installations without touching records.
+async function revokeLegacyHostAccess(){
+ if(!chrome.permissions?.getAll||!chrome.permissions?.remove)return;
+ const {origins=[]}=await chrome.permissions.getAll();
+ const legacy=origins.filter(origin=>/^(?:https?|\*):\/\/(?:job-ledger-psi|jobledger-psi)\.vercel\.app(?:\/|$)/i.test(origin));
+ for(const origin of legacy)await chrome.permissions.remove({origins:[origin]});
+}
+revokeLegacyHostAccess().catch(()=>{});
+
 const jobKey='navigationJob';
 const allowed=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)&&/^\/zf_user\/persons\/apply-status-list(?:\/page\/\d+)?\/?$/.test(u.pathname);}catch{return false;}};
 const pageId=url=>{const u=new URL(url);return u.pathname.match(/\/page\/(\d+)/)?.[1]||u.searchParams.get('page')||'1';};
@@ -12,6 +23,7 @@ async function collect(tabId){
  if(!allowed(tab.url)||new URL(tab.url).origin!==job.origin)throw Error('지원내역 외 페이지로 이동해 수집을 중단했습니다.');
  if(tab.status!=='complete')return;
  if(pageId(tab.url)!==pageId(job.expected))throw Error('예상한 페이지와 달라 수집을 중단했습니다.');
+ if(job.visited.includes(pageId(tab.url)))return;
  await chrome.scripting.executeScript({target:{tabId},files:['extract.js']});
  const [injection]=await chrome.scripting.executeScript({target:{tabId},func:async()=>{
    for(let i=0;i<30;i++){
@@ -26,6 +38,7 @@ async function collect(tabId){
  }});
  const result=injection?.result;
  if(result?.payload?.error)throw Error(result.payload.error);
+ if(result?.payload?.skipped)throw Error('불완전한 지원 기록 '+result.payload.skipped+'건을 발견했습니다. 현재 페이지를 확인하세요.');
  if(!result?.payload?.records?.length)throw Error('지원 기록을 읽지 못했습니다.');
  const records=new Map(job.records.map(row=>[row.applicationId,row]));
  for(const row of result.payload.records)if(!records.has(row.applicationId))records.set(row.applicationId,row);
@@ -39,7 +52,11 @@ async function collect(tabId){
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(sender.id!==chrome.runtime.id)return;
- if(['connectSync','checkSyncAccount','disconnectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
+ if(message.type==='extensionLogin'){
+  if(sender.tab){respond({error:'확장 팝업에서 로그인해주세요.'});return;}
+  extensionLogin(message.origin).then(respond,error=>respond({error:error.message||String(error)}));return true;
+ }
+ if(['saveApproved','connectSync','checkSyncAccount','disconnectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(['startJobplanetLink','jobplanetLinkContext','linkJobplanetCompany'].includes(message.type)){syncSerial(()=>handleCompanyLink(message,sender)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(message.type==='navigationPing'){respond({ok:true,version:chrome.runtime.getManifest().version});return;}
  if(message.type!=='startNavigation'&&message.type!=='stopNavigation')return;
@@ -59,12 +76,25 @@ chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='complete'
 chrome.tabs.onRemoved.addListener(tabId=>serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='running'&&job.tabId===tabId)await fail(Error('수집 탭이 닫혔습니다.'));}));
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial(()=>processOutbox()).catch(()=>{});if(alarm.name==='navigationWatchdog')serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status!=='running'){await chrome.alarms.clear(alarm.name);return;}if(Date.now()-job.updatedAt>90000)throw Error('페이지 이동 시간이 초과되었습니다. 다시 실행하세요.');}).catch(error=>serial(()=>fail(error)));});
 
-// The extension never receives a Supabase access token. Requests run inside the
-// linked web-app tab using that tab's same-origin authenticated cookies.
+// Auth tokens stay in app cookies. New connections use host-permitted requests;
+// legacy connections retain their same-origin web-app tab transport.
 const syncOrigins=['https://boot-da-good-job.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
+ if(connection.transport==='direct'){
+  if(!syncOrigins.includes(connection.origin)||!['/api/account','/api/applications'].includes(path))throw Error('허용되지 않은 확장 요청입니다.');
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+   const response=await fetch(connection.origin+(path==='/api/applications'?'/api/extension/applications':path),{
+    method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',signal:controller.signal,
+    headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,
+   });
+   const data=await response.json();
+   if(!response.ok)throw Error(response.status===401?'로그인이 만료되었습니다. 확장에서 다시 로그인하세요.':data.error||'확장 동기화 요청 실패');
+   return data;
+  }finally{clearTimeout(timer);}
+ }
  const tabs=await chrome.tabs.query({url:connection.origin+'/*'});
  const tab=tabs.find(tab=>{try{return new URL(tab.url).origin===connection.origin;}catch{return false;}});
  if(!tab)throw Error('연결한 웹앱 탭을 열고 로그인하세요. 저장한 내역은 전송 대기 중입니다.');
@@ -81,6 +111,32 @@ async function appRequest(connection,path,body){
  if(!result?.result)throw Error('웹앱 응답이 없습니다. 확장과 웹앱을 새로고침하세요.');
  if(result.result.error)throw Error(result.result.error);
  return result.result;
+}
+let loginRunning=false;
+async function extensionLogin(origin){
+ if(!syncOrigins.includes(origin))throw Error('허용되지 않은 웹앱 주소입니다.');
+ if(loginRunning)throw Error('이미 로그인 중입니다. 구글 인증 창을 확인해주세요.');
+ if(!chrome.identity?.launchWebAuthFlow)throw Error('확장을 새로고침하고 identity 권한을 확인해주세요.');
+ loginRunning=true;
+ try{
+  await chrome.storage.local.set({extensionAuthState:{status:'running',at:Date.now(),message:'구글 인증 창에서 로그인해주세요.'}});
+  const state=crypto.randomUUID();
+  const returnUrl=chrome.identity.getRedirectURL('callback');
+  const start=new URL('/auth/extension',origin);
+  start.searchParams.set('return_url',returnUrl);start.searchParams.set('state',state);
+  const result=await chrome.identity.launchWebAuthFlow({url:start.href,interactive:true});
+  if(!result)throw Error('로그인이 취소되었습니다.');
+  const callback=new URL(result),expected=new URL(returnUrl);
+  if(callback.origin!==expected.origin||callback.pathname!==expected.pathname||callback.searchParams.get('state')!==state)throw Error('로그인 응답을 확인할 수 없습니다. 다시 시도해주세요.');
+  if(callback.searchParams.get('ok')!=='1')throw Error('로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.');
+  const account=await appRequest({origin,transport:'direct'},'/api/account');
+  if(!account.userId)throw Error('로그인 계정을 확인하지 못했습니다. 쿠키 허용 설정을 확인해주세요.');
+  const response=await syncSerial(()=>handleSyncMessage({type:'connectSync',origin,transport:'direct',expectedUserId:account.userId}));
+  await chrome.storage.local.set({extensionAuthState:{status:'done',at:Date.now(),message:'로그인 및 계정 연결 완료'}});
+  return response;
+ }catch(error){
+  await chrome.storage.local.set({extensionAuthState:{status:'error',at:Date.now(),message:error.message||String(error)}});throw error;
+ }finally{loginRunning=false;}
 }
 async function processOutbox(){
  const {syncConnection:connection,syncOutbox:outbox=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox']);
@@ -101,9 +157,31 @@ async function processOutbox(){
  return {ok:true,result:lastResult};
 }
 async function handleSyncMessage(message){
+ if(message.type==='saveApproved'){
+  const {records:saved=[],syncConnection:connection,syncOutbox:outbox=[]}=await chrome.storage.local.get(['records','syncConnection','syncOutbox']);
+  if(!Array.isArray(saved))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');
+  if(!Array.isArray(message.records)||!message.records.length||message.records.length>5000)throw Error('저장할 기록은 1~5,000건이어야 합니다.');
+  const statuses=new Map(saved.map(row=>[key(row),row.status]));
+  const incoming=message.preserveStatus?message.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):message.records;
+  const changes=preview(saved,incoming);
+  const records=changes.filter(c=>c.kind!=='duplicate').map(c=>c.row);
+  const updates={records:merge(saved,changes)};
+  if(connection){
+   if(!syncOrigins.includes(connection.origin)||!connection.userId)throw Error('연결 계정을 다시 확인해주세요.');
+   if(!Array.isArray(outbox)||outbox.length>=100)throw Error('전송 대기 목록을 확인하고 재시도하세요.');
+   if(new TextEncoder().encode(JSON.stringify(records)).byteLength>1800000)throw Error('전송 데이터가 너무 큽니다. 나눠 저장하세요.');
+   updates.syncOutbox=[...outbox,{id:crypto.randomUUID(),userId:connection.userId,origin:connection.origin,records,preserveStatus:message.preserveStatus===true}];
+   updates.syncState={message:'로컬 저장 완료 · DB 전송 대기 중',at:Date.now()};
+  }
+  // Commit local records and their approved delivery together before network I/O.
+  await chrome.storage.local.set(updates);
+  if(!connection)return {ok:true,localOnly:true};
+  try{await chrome.alarms.create('syncRetry',{periodInMinutes:1});return {...await processOutbox(),saved:true};}
+  catch(error){return {error:error.message||String(error),saved:true,queued:true};}
+ }
  if(message.type==='checkSyncAccount'){
   if(!syncOrigins.includes(message.origin))throw Error('허용되지 않은 웹앱 주소입니다.');
-  const account=await appRequest({origin:message.origin},'/api/account');
+  const account=await appRequest({origin:message.origin,transport:message.transport==='direct'?'direct':undefined},'/api/account');
   if(!account.userId)throw Error('웹앱에 로그인하세요.');
   return {ok:true,userId:account.userId,email:account.email};
  }
@@ -115,7 +193,7 @@ async function handleSyncMessage(message){
 
  if(message.type==='connectSync'){
   if(!syncOrigins.includes(message.origin))throw Error('허용되지 않은 웹앱 주소입니다.');
-  const account=await appRequest({origin:message.origin},'/api/account');
+  const account=await appRequest({origin:message.origin,transport:message.transport==='direct'?'direct':undefined},'/api/account');
   if(!account.userId)throw Error('웹앱에 로그인하세요.');
   if(message.expectedUserId&&message.expectedUserId!==account.userId)throw Error('로그인 계정이 변경되었습니다. 다시 확인해주세요.');
   // Only an explicit connection to the same verified production DB may rebind
@@ -130,7 +208,7 @@ async function handleSyncMessage(message){
    });
    if(migrated)await chrome.storage.local.set({syncOutbox:updated});
   }
-  await chrome.storage.local.set({syncConnection:{origin:message.origin,userId:account.userId,email:account.email},syncState:{message:'계정 연결됨 · 다음 승인 저장부터 자동 동기화됩니다.',at:Date.now()}});
+  await chrome.storage.local.set({syncConnection:{origin:message.origin,userId:account.userId,email:account.email,...(message.transport==='direct'?{transport:'direct'}:{})},syncState:{message:'계정 연결됨 · 다음 승인 저장부터 자동 동기화됩니다.',at:Date.now()}});
   await chrome.alarms.create('syncRetry',{periodInMinutes:1});
   await processOutbox();return {ok:true,migrated};
  }

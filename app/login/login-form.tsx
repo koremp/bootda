@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { oauthOptions } from "../../lib/oauth-options.mjs";
+import Link from "next/link";
 export default function LoginForm({
   configured,
   callbackError,
@@ -18,8 +19,15 @@ export default function LoginForm({
       callbackError ? "로그인을 완료하지 못했습니다. 다시 시도해주세요." : "",
     ),
     [email, setEmail] = useState(""),
-    [password, setPassword] = useState("");
+    [password, setPassword] = useState(""),
+    [termsAccepted, setTermsAccepted] = useState(false),
+    [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const agreed = termsAccepted && privacyAccepted;
   async function oauth(provider: "google") {
+    if (!agreed) {
+      setMessage("계속하려면 이용약관과 개인정보 수집·이용에 동의해주세요.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
@@ -37,6 +45,10 @@ export default function LoginForm({
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (mode === "signup" && !agreed) {
+      setMessage("회원가입하려면 필수 항목에 동의해주세요.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
@@ -83,10 +95,67 @@ export default function LoginForm({
         </p>
       )}
       <div className="grid gap-3">
+        <fieldset
+          disabled={busy}
+          className="grid gap-3 rounded-xl border p-4 text-xs leading-6"
+        >
+          <legend className="px-1 font-medium">
+            회원가입 및 Google로 시작하기
+          </legend>
+          <div className="flex items-start gap-2">
+            <input
+              id="terms-consent"
+              type="checkbox"
+              className="mt-1.5"
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+            />
+            <div>
+              <label htmlFor="terms-consent">
+                [필수] 이용약관에 동의합니다.
+              </label>{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                이용약관 보기 ↗
+              </Link>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <input
+              id="privacy-consent"
+              type="checkbox"
+              className="mt-1.5"
+              checked={privacyAccepted}
+              onChange={(e) => setPrivacyAccepted(e.target.checked)}
+            />
+            <div>
+              <label htmlFor="privacy-consent">
+                [필수] 개인정보 수집·이용에 동의합니다.
+              </label>{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline"
+              >
+                개인정보 처리방침 보기 ↗
+              </Link>
+            </div>
+          </div>
+          <p className="text-muted-foreground">
+            계정 식별정보·이메일을 회원 관리에, 저장한 지원 기록을 기록 관리와
+            동기화에 이용하며 회원 탈퇴 시 삭제합니다. 동의를 거부하면 가입할 수
+            없습니다. 기존 이메일 로그인에는 동의가 필요하지 않습니다.
+          </p>
+        </fieldset>
         <Button
           className="h-12 bg-white text-foreground hover:bg-muted"
           variant="outline"
-          disabled={!configured || busy}
+          disabled={!configured || busy || !agreed}
           onClick={() => void oauth("google")}
         >
           <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
@@ -154,7 +223,7 @@ export default function LoginForm({
         </label>
         <Button
           className="mt-2 h-12"
-          disabled={!configured || busy}
+          disabled={!configured || busy || (mode === "signup" && !agreed)}
           type="submit"
         >
           {busy ? (

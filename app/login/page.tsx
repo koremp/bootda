@@ -4,6 +4,7 @@ import { supabaseConfig } from "../../lib/supabase/config";
 import { Brand } from "@/components/brand";
 import { ArrowUpRight, Check, Layers2 } from "lucide-react";
 import LoginForm from "./login-form";
+import Link from "next/link";
 export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
@@ -118,6 +119,17 @@ export default async function LoginPage({
                 회원 탈퇴가 완료되었습니다.
               </p>
             )}
+            <aside className="mb-6 rounded-xl border bg-muted/50 p-4 text-sm leading-6">
+              <p className="font-medium">
+                Chrome 확장과 지원 기록을 동기화하려면
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                이 웹앱에 로그인한 뒤 확장의 계정 연결 설정에서 로그인 계정을
+                확인하고 연결하세요. 사람인 지원내역을 수집한 후 저장할 항목을
+                승인하면 연결한 계정에 동기화됩니다. 이미 확장에 저장한 기록은
+                ‘저장 기록 동기화’로 전송할 수 있습니다.
+              </p>
+            </aside>
             <LoginForm
               configured={configured}
               callbackError={params.error === "callback"}
@@ -127,9 +139,27 @@ export default async function LoginPage({
             </p>
           </section>
         </div>
-        <footer className="flex justify-between py-2 text-[10px] text-muted-foreground">
-          <span>© {new Date().getFullYear()} BootDa, Good Job</span>
-          <span>Every application is a new possibility.</span>
+        <footer className="flex flex-col items-center gap-3 border-t py-6 text-xs text-muted-foreground">
+          <nav
+            aria-label="서비스 정책"
+            className="flex flex-wrap justify-center gap-x-6 gap-y-2"
+          >
+            <Link
+              href="/terms"
+              className="rounded-sm px-1 py-2 underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              이용약관
+            </Link>
+            <Link
+              href="/privacy"
+              className="rounded-sm px-1 py-2 font-semibold underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              개인정보 처리방침
+            </Link>
+          </nav>
+          <span className="text-[10px]">
+            © {new Date().getFullYear()} BootDa, Good Job
+          </span>
         </footer>
       </div>
     </main>

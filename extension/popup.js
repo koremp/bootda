@@ -1,10 +1,28 @@
-import {preview,merge,key} from './core.mjs';
+import {preview,key} from './core.mjs';
 const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus=false;
 const message=s=>$('message').textContent=s;
 document.querySelector('h2').append(document.createTextNode(' · v'+chrome.runtime.getManifest().version));
 async function existing(){const saved=await chrome.storage.local.get('records');const rows=saved?.records??[];if(!Array.isArray(rows))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');return rows;}
 $('scan').onclick=async()=>{try{$('confirm').disabled=true;pending=[];$('preview').replaceChildren();$('scan').disabled=true;message('지원 기록 수집 중입니다. 완료될 때까지 팝업을 열어두세요.');const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!Number.isInteger(tab?.id))throw Error('현재 탭을 찾지 못했습니다. 지원내역 목록을 열고 다시 눌러주세요.');const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractVisibleApplications,args:[true]});if(result?.error)throw Error(result.error.message||String(result.error));const payload=result?.result;if(payload?.error)throw Error(payload.error);if(!payload||!Array.isArray(payload.records))throw Error('페이지에서 수집 결과를 받지 못했습니다. 확장 버전을 확인하고 사람인 지원내역 목록을 새로고침한 뒤 다시 눌러주세요.');await showPayload(payload);}catch(e){message(e.message||String(e));}finally{$('scan').disabled=false;}};
-$('confirm').onclick=async()=>{try{const ids=[...document.querySelectorAll('input:checked')].map(e=>e.dataset.id);const old=await existing();const fresh=preview(old,pending.filter(c=>ids.includes(c.id)&&c.kind!=='duplicate').map(c=>c.row));await chrome.storage.local.set({records:merge(old,fresh)});$('confirm').disabled=true;message('선택한 기록을 로컬 저장했습니다. DB에 동기화 중…');const response=await navigationMessage({type:'syncApproved',records:fresh.filter(c=>c.kind!=='duplicate').map(c=>c.row),preserveStatus:pendingPreserveStatus});if(response?.error)message(response.error);else message('로컬 저장 및 계정 DB 동기화 완료');await refreshSync();}catch(e){message('저장/동기화 확인 필요: '+e.message);}};
+let saving=false;
+$('confirm').onclick=async()=>{
+ if(saving)return;
+ const ids=new Set([...document.querySelectorAll('#preview input:checked')].map(e=>e.dataset.id));
+ const records=pending.filter(c=>ids.has(c.id)&&['new','changed'].includes(c.kind)).map(c=>c.row);
+ if(!records.length){message('저장할 항목을 선택하세요.');return;}
+ saving=true;$('confirm').disabled=true;$('scan').disabled=true;$('navigate').disabled=true;
+ try{
+  message('선택한 기록을 저장하고 동기화 중입니다…');
+  const response=await navigationMessage({type:'saveApproved',records,preserveStatus:pendingPreserveStatus});
+  if(response.error&&!response.saved)throw Error(response.error);
+  if(!response.saved&&!response.localOnly)throw Error('저장 완료 응답을 받지 못했습니다. 저장 기록과 전송 대기 상태를 확인한 뒤 다시 시도해주세요.');
+  pending=[];message(response.queued?'로컬 저장 완료 · 웹사이트 미반영 · 전송 대기 중: '+response.error:response.localOnly?'확장에만 저장되었습니다. 웹사이트에 반영하려면 계정 연결 관리 → 웹앱 계정 연결 설정 열기에서 연결한 뒤 저장 기록 동기화를 눌러주세요.':'로컬 저장 및 계정 DB 동기화 완료');
+  if(response.localOnly){$('connectionPanel').hidden=false;$('manageConnection').setAttribute('aria-expanded','true');}
+  for(const check of document.querySelectorAll('#preview input'))check.disabled=true;
+  await refreshSync();
+ }catch(e){message('저장/동기화 확인 필요: '+e.message);$('confirm').disabled=false;}
+ finally{saving=false;$('scan').disabled=false;await refreshNavigation();}
+};
 $('export').onclick=async()=>{try{const records=await existing();const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
 $('clear').onclick=()=>{$('clearDialog').showModal();$('cancelClear').focus();};
 $('cancelClear').onclick=()=>$('clearDialog').close();
@@ -15,10 +33,10 @@ async function showPayload(payload){pendingPreserveStatus=payload.statusUnavaila
 let renderedJob='';
 async function refreshNavigation(){
  if(!chrome.storage.session)return;
- const {navigationJob:job}=await chrome.storage.session.get('navigationJob');if(!job)return;
- $('navigate').disabled=job.status==='running';$('stopNavigation').disabled=job.status!=='running';
+ const {navigationJob:job}=await chrome.storage.session.get('navigationJob');if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
+ $('navigate').disabled=saving||job.status==='running';$('scan').disabled=saving||job.status==='running';$('stopNavigation').disabled=job.status!=='running';
  $('navigationStatus').textContent=job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중. 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
- if(job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
+ if(!saving&&job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
 }
 $('navigate').onclick=async()=>{try{
  $('confirm').disabled=true;pending=[];$('preview').replaceChildren();
@@ -50,8 +68,29 @@ async function navigationMessage(request){
 
 async function refreshSync(){
  const {syncConnection:connection,syncOutbox:outbox=[],syncState:state}=await chrome.storage.local.get(['syncConnection','syncOutbox','syncState']);
- $('syncStatus').textContent=connection?`${connection.email} · ${connection.origin} · 대기 ${outbox.length}건(배치) · ${state?.message||''}`:'웹앱 로그인 후 계정을 연결하면 승인 저장 시 자동 동기화됩니다.';
+ $('syncStatus').textContent=connection?`${connection.email} · ${connection.origin} · 현재 계정 대기 ${outbox.filter(job=>job.userId===connection.userId&&job.origin===connection.origin).length}건(배치) · ${state?.message||''}`:'계정 미연결 · 기록은 확장에만 저장됩니다. JSON으로 내보내 웹앱에 가져올 수 있습니다.';
+ for(const id of ['retrySync','syncSaved','disconnectSync'])$(id).disabled=!connection;
 }
-$('manageConnection').onclick=async()=>{try{await chrome.runtime.openOptionsPage();}catch(error){message(error.message||String(error));}};
+$('manageConnection').onclick=()=>{const expanded=$('connectionPanel').hidden;$('connectionPanel').hidden=!expanded;$('manageConnection').setAttribute('aria-expanded',String(expanded));};
+$('openConnection').onclick=async()=>{try{await chrome.runtime.openOptionsPage();}catch(error){message(error.message||String(error));}};
+async function restoreGuide(){
+ const saved=await chrome.storage.local.get('usageGuideCollapsed');
+ const guide=$('usageGuide');
+ guide.open=saved?.usageGuideCollapsed!==true;
+ let collapsed=!guide.open;
+ guide.ontoggle=()=>{const next=!guide.open;if(next===collapsed)return;collapsed=next;chrome.storage.local.set({usageGuideCollapsed:next}).catch(()=>{});};
+}
+restoreGuide().catch(()=>{});
+$('retrySync').onclick=async()=>{try{const result=await navigationMessage({type:'retrySync'});if(result.error)throw Error(result.error);await refreshSync();}catch(error){message(error.message||String(error));}};
+$('disconnectSync').onclick=async()=>{try{const result=await navigationMessage({type:'disconnectSync'});if(result.error)throw Error(result.error);await refreshSync();}catch(error){message(error.message||String(error));}};
+let syncTarget;
+$('syncSaved').onclick=async()=>{try{const {syncConnection}=await chrome.storage.local.get('syncConnection');if(!syncConnection)throw Error('먼저 로그인해주세요.');syncTarget=syncConnection;$('syncDescription').textContent=`대상 계정: ${syncTarget.email} · ${syncTarget.origin}`;$('syncDialog').showModal();}catch(error){message(error.message||String(error));}};
+$('cancelSync').onclick=()=>$('syncDialog').close();
+$('confirmSync').onclick=async()=>{
+ $('confirmSync').disabled=true;
+ try{const result=await navigationMessage({type:'syncSaved',expectedUserId:syncTarget?.userId,expectedOrigin:syncTarget?.origin});if(result.error)throw Error(result.error);$('syncDialog').close();message('저장 기록 동기화 완료');await refreshSync();}
+ catch(error){message(error.message||String(error));}
+ finally{$('confirmSync').disabled=false;}
+};
 if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&(changes.syncState||changes.syncConnection||changes.syncOutbox))refreshSync().catch(()=>{});});
 refreshSync().catch(()=>{});
