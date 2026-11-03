@@ -45,7 +45,7 @@ pnpm start
 
 ## Chrome 확장
 
-현재 확장 버전은 **1.7.1**입니다.
+현재 확장 소스 버전은 **1.7.2**입니다.
 
 1. Chrome의 `chrome://extensions`에서 개발자 모드를 켭니다.
 2. **압축해제된 확장 프로그램 로드**로 이 저장소의 `extension` 폴더를 선택합니다.
@@ -63,8 +63,8 @@ pnpm start
 `extension/manifest.json`의 버전을 변경한 뒤, 검증한 소스와 배포 설정을 커밋하고 GitHub에 올립니다. 버전과 일치하는 태그를 푸시하면 GitHub Actions가 확장 ZIP을 생성해 Releases에 게시합니다.
 
 ```powershell
-git tag extension-v1.7.1
-git push origin extension-v1.7.1
+git tag extension-v1.7.2
+git push origin extension-v1.7.2
 ```
 
 태그는 반드시 배포할 커밋을 가리켜야 합니다. 작업 폴더의 미커밋 변경은 배포되지 않습니다. 태그 버전과 manifest 버전이 다르면 배포가 실패합니다.

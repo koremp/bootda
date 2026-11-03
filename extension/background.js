@@ -118,9 +118,21 @@ async function handleSyncMessage(message){
   const account=await appRequest({origin:message.origin},'/api/account');
   if(!account.userId)throw Error('웹앱에 로그인하세요.');
   if(message.expectedUserId&&message.expectedUserId!==account.userId)throw Error('로그인 계정이 변경되었습니다. 다시 확인해주세요.');
+  // Only an explicit connection to the same verified production DB may rebind
+  // previously approved batches. Keep batch IDs for server-side idempotency.
+  let migrated=0;
+  if(message.origin==='https://boot-da-good-job.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
+   const {syncOutbox:jobs=[]}=await chrome.storage.local.get('syncOutbox');
+   if(!Array.isArray(jobs))throw Error('전송 대기 목록을 확인해주세요.');
+   const updated=jobs.map(job=>{
+    if(job.origin!=='https://job-ledger-psi.vercel.app'||job.userId!==account.userId)return job;
+    migrated++;return {...job,origin:message.origin};
+   });
+   if(migrated)await chrome.storage.local.set({syncOutbox:updated});
+  }
   await chrome.storage.local.set({syncConnection:{origin:message.origin,userId:account.userId,email:account.email},syncState:{message:'계정 연결됨 · 다음 승인 저장부터 자동 동기화됩니다.',at:Date.now()}});
   await chrome.alarms.create('syncRetry',{periodInMinutes:1});
-  await processOutbox();return {ok:true};
+  await processOutbox();return {ok:true,migrated};
  }
  if(message.type==='retrySync')return processOutbox();
  const {syncConnection:connection,syncOutbox:outbox=[],records:saved=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox','records']);
