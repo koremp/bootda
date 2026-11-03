@@ -618,9 +618,10 @@ export default function Ledger({
         >
           {autoLinks.loading && <Loader2 className="size-3.5 animate-spin" />}
           <span className="flex-1">{autoLinks.status}</span>
+          {autoLinks.paused && <a className="text-primary underline" href="https://github.com/koremp/boot-da-good-job/releases" target="_blank" rel="noopener noreferrer">확장 설치·업데이트</a>}
           {autoLinks.paused ? (
             <Button variant="ghost" size="xs" onClick={autoLinks.retry}>
-              자동 연결 재시도
+              잡플래닛 평점 검색
             </Button>
           ) : (
             <Button variant="ghost" size="xs" onClick={autoLinks.pause}>
