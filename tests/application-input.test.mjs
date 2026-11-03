@@ -19,3 +19,13 @@ test('API write guard blocks cross-origin requests and oversized streaming bodie
  assert.equal(validWriteOrigin(request('http://127.0.0.1:3000',{'X-Boot-Da-Good-Job':'0'})),false);
  await assert.rejects(()=>readBody(new Request('http://localhost',{method:'POST',body:'x'.repeat(2000001)})),/2MB/);
 });
+
+test('legacy clients retain write access only with same-origin JSON requests',()=>{
+ const request=(origin,header='1',type='application/json')=>new Request('https://boot-da-good-job.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,'X-Job-Ledger':header},body:'{}'});
+ assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app')),true);
+ assert.equal(validWriteOrigin(request('https://evil.example')),false);
+ assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app.evil.example')),false);
+ assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app','0')),false);
+ assert.equal(validWriteOrigin(request('https://boot-da-good-job.vercel.app','1','text/plain')),false);
+ assert.equal(validWriteOrigin(new Request('https://boot-da-good-job.vercel.app/api/applications',{headers:{Origin:'https://boot-da-good-job.vercel.app','Content-Type':'application/json'}})),false);
+});

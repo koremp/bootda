@@ -1,0 +1,50 @@
+name: Validate pull request
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Synthetic configuration: tests never use a real account or database.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm test:unit
+      - run: pnpm test:ui
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: node tests/smoke.mjs
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Verify extension archive
+        shell: pwsh
+        run: |
+          $manifest = Get-Content extension/manifest.json -Raw | ConvertFrom-Json
+          ./scripts/package-extension.ps1 -ExpectedTag "extension-v$($manifest.version)"
+          $zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD/dist/boot-da-good-job-extension-$($manifest.version).zip")
+          try {
+            if (-not $zip.GetEntry('manifest.json')) { throw 'Missing root manifest.json' }
+          } finally { $zip.Dispose() }
