@@ -1,5 +1,6 @@
 import type { Row } from "../shared/core.mjs";
 export const stages: string[];
+export const statusOptions: string[];
 export function companyKey(name: string): string;
 export function groupCompanies<T extends Row>(
   rows: T[],

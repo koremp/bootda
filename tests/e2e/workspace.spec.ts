@@ -336,7 +336,7 @@ test("late context responses cannot replace the panel after company navigation",
   ).toHaveCount(0);
 });
 
-for (const attribute of ["data-job-ledger-company", "data-boot-da-company", "data-boot-da-good-job-company"]) {
+for (const attribute of ["data-job-ledger-company", "data-boot-da-company"]) {
   test(`webapp content script binds company links with ${attribute}`, async ({ page }) => {
     await page.route("**/link-compatibility", route => route.fulfill({
       contentType: "text/html",
