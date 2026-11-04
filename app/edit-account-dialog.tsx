@@ -95,7 +95,7 @@ export default function EditAccountDialog({
   return (
     <dialog
       ref={dialog}
-      className="w-[calc(100%-2rem)] max-w-md rounded-2xl border bg-background p-6 text-foreground shadow-xl backdrop:bg-black/40"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border bg-background p-6 text-foreground shadow-xl backdrop:bg-black/40"
       aria-labelledby="edit-account-title"
       aria-busy={busy}
       onCancel={(event) => {
