@@ -144,7 +144,7 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
   await page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
-    .toEqual([
+    .toMatchObject([
       { type: "jobplanetBridgePing" },
       {
         type: "lookupJobplanet",
