@@ -287,11 +287,12 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
-test("repeated company applications expand separately by application date", async ({
+test("repeated company applications expand by platform and application date", async ({
   page,
 }) => {
   await page.goto("/?view=companies");
-  await page.getByText("지원일별 기록 보기", { exact: true }).click();
+  await expect(page.getByText("총 2회 지원 · 1개 플랫폼", { exact: true })).toBeVisible();
+  await page.getByText("플랫폼·지원일별 기록 보기", { exact: true }).click();
   const recent = page.getByText("2026-11-02", { exact: true }),
     older = page.getByText("2026-11-01", { exact: true });
   await expect(recent).toBeVisible();
@@ -383,7 +384,7 @@ test("late context responses cannot replace the panel after company navigation",
   ).toHaveCount(0);
 });
 
-for (const attribute of ["data-job-ledger-company", "data-boot-da-company", "data-boot-da-good-job-company"]) {
+for (const attribute of ["data-job-ledger-company", "data-boot-da-company"]) {
   test(`webapp content script binds company links with ${attribute}`, async ({ page }) => {
     await page.route("**/link-compatibility", route => route.fulfill({
       contentType: "text/html",

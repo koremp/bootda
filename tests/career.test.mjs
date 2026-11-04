@@ -4,6 +4,11 @@ import {groupCompanies,stageFor} from '../lib/career.mjs';
 import {companyUrl,parseCompany,crawlCompany} from '../lib/jobplanet.mjs';
 import {normalize,key} from '../shared/core.mjs';
 import {packRecord} from '../lib/application-input.mjs';
+
+test('interview rejection is terminal regardless of round or imported wording',()=>{
+ for(const status of ['면접 후 불합격','1차 면접 불합격','2차 면접 불합격','컬쳐핏 면접 불합격','기술 면접 탈락']) assert.equal(stageFor(status),'불합격');
+ for(const status of ['1차 면접 예정','2차 면접 결과 대기','컬쳐핏 면접 결과 대기']) assert.equal(stageFor(status),'면접예정');
+});
 test('company grouping preserves distinct applications and only normalizes legal-name formatting',()=>{
  const rows=[normalize({company:'(주)샘플',position:'개발',applicationId:'a'}),normalize({company:'샘플 주식회사',position:'디자인',applicationId:'b'}),normalize({company:'샘플서비스',position:'개발',applicationId:'c'})];
  const groups=groupCompanies(rows);assert.equal(groups.length,2);assert.equal(groups[0].rows.length,2);assert.notEqual(key(rows[0]),key(rows[1]));assert.equal(stageFor('불합격'),'불합격');assert.equal(stageFor('면접 진행'),'면접예정');assert.equal(stageFor('보류'),'기타');
