@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "붙다-굿잡 · BootDa, Good Job",
-  "version": "1.8.3",
+  "name": "붙다 · BootDa",
+  "version": "1.11.6",
   "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
   "permissions": [
     "activeTab",
@@ -10,17 +10,33 @@
     "alarms",
     "identity"
   ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "host_permissions": [
-    "https://boot-da-good-job.vercel.app/*",
+    "https://boot-da.vercel.app/*",
     "https://www.saramin.co.kr/*",
     "https://saramin.co.kr/*",
+    "https://www.wanted.co.kr/*",
+    "https://wanted.co.kr/*",
+    "https://www.jobkorea.co.kr/*",
+    "https://jobkorea.co.kr/*",
     "http://127.0.0.1:3000/*",
     "http://localhost:3000/*",
     "https://www.jobplanet.co.kr/*"
@@ -32,7 +48,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://boot-da-good-job.vercel.app/*",
+        "https://boot-da.vercel.app/*",
         "http://127.0.0.1:3000/*",
         "http://localhost:3000/*"
       ],

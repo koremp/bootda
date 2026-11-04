@@ -1,4 +1,5 @@
 import {preview, merge, key} from './core.mjs';
+import {jobplanetCompanyUrl,readJobplanetPage,readJobplanetSearchSelection,readJobplanetReviewCount,jobplanetQueries} from './jobplanet-lookup.js';
 
 // Revoke obsolete grants left by earlier installations without touching records.
 async function revokeLegacyHostAccess(){
@@ -10,12 +11,12 @@ async function revokeLegacyHostAccess(){
 revokeLegacyHostAccess().catch(()=>{});
 
 const jobKey='navigationJob';
-const allowed=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)&&/^\/zf_user\/persons\/apply-status-list(?:\/page\/\d+)?\/?$/.test(u.pathname);}catch{return false;}};
-const pageId=url=>{const u=new URL(url);return u.pathname.match(/\/page\/(\d+)/)?.[1]||u.searchParams.get('page')||'1';};
+const allowed=url=>{try{const u=new URL(url);return u.protocol==='https:'&&((['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)&&/^\/zf_user\/persons\/apply-status-list(?:\/page\/\d+)?\/?$/.test(u.pathname))||(['www.wanted.co.kr','wanted.co.kr'].includes(u.hostname)&&/^\/status\/applications\/applied\/?$/.test(u.pathname))||(['www.jobkorea.co.kr','jobkorea.co.kr'].includes(u.hostname)&&/^\/User\/ApplyMng\/?$/i.test(u.pathname)));}catch{return false;}};
+const pageId=url=>{const u=new URL(url);return u.pathname.match(/\/page\/(\d+)/)?.[1]||u.searchParams.get('Page')||u.searchParams.get('page')||'1';};
 let queue=Promise.resolve();
 function serial(work){const result=queue.then(work);queue=result.catch(()=>{});return result;}
 async function save(job){await chrome.storage.session.set({[jobKey]:job});}
-async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='running')await save({...job,status:'error',error:error.message||String(error),records:[]});}
+async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='running')await save({...job,status:'error',error:error.message||String(error),records:[],detailProgress:null});}
 async function collect(tabId){
  const {navigationJob:job}=await chrome.storage.session.get(jobKey);
  if(job?.status!=='running'||job.tabId!==tabId)return;
@@ -25,60 +26,100 @@ async function collect(tabId){
  if(pageId(tab.url)!==pageId(job.expected))throw Error('예상한 페이지와 달라 수집을 중단했습니다.');
  if(job.visited.includes(pageId(tab.url)))return;
  await chrome.scripting.executeScript({target:{tabId},files:['extract.js']});
- const [injection]=await chrome.scripting.executeScript({target:{tabId},func:async()=>{
-   for(let i=0;i<30;i++){
-     if(document.querySelector('#list_form .list_status .row._apply_list')){
-       const payload=extractVisibleApplications(false);
-       const links=[...document.querySelectorAll('.PageBox a[href]')].map(a=>a.href);
-       return {payload,links};
-     }
-     await new Promise(resolve=>setTimeout(resolve,500));
-   }
-   return {payload:{error:'15초 동안 지원내역 목록을 찾지 못했습니다.'}};
- }});
+ const [injection]=await chrome.scripting.executeScript({target:{tabId},func:async()=>waitForApplicationList()});
  const result=injection?.result;
  if(result?.payload?.error)throw Error(result.payload.error);
+ const currentPage=result?.actualPage||pageId(tab.url);
+ if(job.visited.length&&currentPage!==pageId(tab.url))throw Error('요청한 페이지와 다른 페이지 목록이 반환되었습니다.');
  if(result?.payload?.skipped)throw Error('불완전한 지원 기록 '+result.payload.skipped+'건을 발견했습니다. 현재 페이지를 확인하세요.');
- if(!result?.payload?.records?.length)throw Error('지원 기록을 읽지 못했습니다.');
+ const wanted=['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname);
+ if(wanted&&result?.payload?.records?.length){
+  const fingerprint=JSON.stringify(result.payload.records.map(row=>row.applicationId).sort());
+  if((job.fingerprints||[]).includes(fingerprint))throw Error('이전과 같은 원티드 페이지가 반환되어 수집을 중단했습니다.');
+  job.fingerprints=[...(job.fingerprints||[]),fingerprint];
+ }
+ if(!result?.payload?.records?.length&&!(wanted&&job.visited.length&&Array.isArray(result?.payload?.records)))throw Error('지원 기록을 읽지 못했습니다.');
+ if(wanted&&result.payload.source==='wanted'){
+  for(let index=0;index<result.payload.records.length;index++){
+   const row=result.payload.records[index];
+   const current=await chrome.storage.session.get(jobKey);
+   if(current.navigationJob?.status!=='running')return;
+   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index:index+1,total:result.payload.records.length}});
+   const [detail]=await chrome.scripting.executeScript({target:{tabId},func:async id=>enrichWantedApplication(id),args:[row.applicationId]});
+   const latest=await chrome.storage.session.get(jobKey);
+   if(latest.navigationJob?.status!=='running')return;
+   if(detail?.result?.error)throw Error(row.company+': '+detail.result.error);
+   if(detail?.result?.applicationId!==row.applicationId)throw Error('공고 링크 수집 결과의 지원 기록이 일치하지 않습니다.');
+   let posting;try{posting=new URL(detail.result.url);}catch{throw Error('공고 링크 수집 결과가 없습니다.');}
+   if(posting.protocol!=='https:'||!['www.wanted.co.kr','wanted.co.kr'].includes(posting.hostname)||posting.port||posting.username||posting.password||!/^\/wd\/\d+\/?$/.test(posting.pathname))throw Error('허용되지 않은 원티드 공고 링크입니다.');
+   row.url='https://www.wanted.co.kr'+posting.pathname.replace(/\/$/,'');
+  }
+ }
  const records=new Map(job.records.map(row=>[row.applicationId,row]));
  for(const row of result.payload.records)if(!records.has(row.applicationId))records.set(row.applicationId,row);
- const visited=[...job.visited,pageId(tab.url)],pending=[...job.pending];
+ const visited=[...job.visited,currentPage],pending=[...job.pending];
  for(const link of result.links||[])if(allowed(link)&&new URL(link).origin===job.origin&&!visited.includes(pageId(link))&&!pending.some(url=>pageId(url)===pageId(link)))pending.push(link);
  const next=pending.shift();
  if(next&&visited.length>=100)throw Error('100페이지 제한입니다. 조회 기간을 나눠주세요.');
- const updated={...job,records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':'done',updatedAt:Date.now()};
+ const updated={...job,detailProgress:null,records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':'done',updatedAt:Date.now()};
  await save(updated);
  if(next)await chrome.tabs.update(tabId,{url:next});
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(sender.id!==chrome.runtime.id)return;
+ if(message.type==='jobplanetBridgePing'){
+  const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,version:chrome.runtime.getManifest().version}:{error:'허용되지 않은 페이지입니다.'});return;
+ }
+ if(message.type==='lookupJobplanet'){
+  lookupWithSession(message,sender).then(respond,error=>respond({error:error.message||String(error)}));return true;
+ }
  if(message.type==='extensionLogin'){
   if(sender.tab){respond({error:'확장 팝업에서 로그인해주세요.'});return;}
   extensionLogin(message.origin).then(respond,error=>respond({error:error.message||String(error)}));return true;
  }
  if(['saveApproved','connectSync','checkSyncAccount','disconnectSync','syncApproved','retrySync','syncSaved'].includes(message.type)){syncSerial(()=>handleSyncMessage(message)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
- if(['startJobplanetLink','jobplanetLinkContext','linkJobplanetCompany'].includes(message.type)){syncSerial(()=>handleCompanyLink(message,sender)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
+ if(['startJobplanetLink','jobplanetLinkContext','linkJobplanetCompany','confirmJobplanetMissing','cancelJobplanetSelection','selectJobplanetSearchCompany'].includes(message.type)){syncSerial(()=>handleCompanyLink(message,sender)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(message.type==='navigationPing'){respond({ok:true,version:chrome.runtime.getManifest().version});return;}
+ if(message.type==='stopNavigation'){
+  chrome.storage.session.get(jobKey).then(async({navigationJob:job})=>{
+   if(job?.status==='running')await save({...job,status:'stopped',records:[],detailProgress:null});
+   respond({ok:true});
+  },error=>respond({error:error.message||String(error)}));return true;
+ }
  if(message.type!=='startNavigation'&&message.type!=='stopNavigation')return;
  serial(async()=>{
    const {navigationJob:old}=await chrome.storage.session.get(jobKey);
-   if(message.type==='stopNavigation'){if(old?.status==='running')await save({...old,status:'stopped',records:[]});return {ok:true};}
    if(old?.status==='running')throw Error('이미 수집 중입니다. 먼저 중지하세요.');
    const tab=await chrome.tabs.get(message.tabId);
-   if(!allowed(tab.url))throw Error('사람인 지원내역 목록에서 실행하세요.');
+   if(!allowed(tab.url))throw Error('사람인·잡코리아·원티드 지원 현황에서 실행하세요.');
+   if(['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname)){
+    const first=new URL(tab.url);first.searchParams.set('page','1');first.searchParams.set('offset','0');first.searchParams.set('limit',first.searchParams.get('limit')||'10');
+    await save({status:'running',tabId:tab.id,origin:first.origin,expected:first.href,records:[],visited:[],pending:[],updatedAt:Date.now()});
+    await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
+    return {ok:true,kick:{tabId:tab.id,url:first.href,currentUrl:tab.url}};
+   }
    await save({status:'running',tabId:tab.id,origin:new URL(tab.url).origin,expected:tab.url,records:[],visited:[],pending:[],updatedAt:Date.now()});
    await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
    await collect(tab.id);return {ok:true};
- }).then(respond,error=>serial(()=>fail(error)).then(()=>respond({error:error.message||String(error)})));
+ }).then(result=>{
+  const {kick,...response}=result;respond(response);
+  if(kick)serial(async()=>{
+   const {navigationJob:active}=await chrome.storage.session.get(jobKey);
+   if(active?.status!=='running'||active.tabId!==kick.tabId)return;
+   if(kick.url===kick.currentUrl){await collect(kick.tabId);return;}
+   const tab=await chrome.tabs.update(kick.tabId,{url:kick.url});
+   if(tab?.status==='complete'&&tab.url===kick.url)await collect(kick.tabId);
+  }).catch(error=>serial(()=>fail(error)));
+ },error=>serial(()=>fail(error)).then(()=>respond({error:error.message||String(error)})));
  return true;
 });
 chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='complete')syncSerial(()=>processOutbox()).catch(()=>{});if(change.status==='complete')serial(()=>collect(tabId)).catch(error=>serial(()=>fail(error)));});
 chrome.tabs.onRemoved.addListener(tabId=>serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='running'&&job.tabId===tabId)await fail(Error('수집 탭이 닫혔습니다.'));}));
-chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial(()=>processOutbox()).catch(()=>{});if(alarm.name==='navigationWatchdog')serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status!=='running'){await chrome.alarms.clear(alarm.name);return;}if(Date.now()-job.updatedAt>90000)throw Error('페이지 이동 시간이 초과되었습니다. 다시 실행하세요.');}).catch(error=>serial(()=>fail(error)));});
+chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial(()=>processOutbox()).catch(()=>{});if(alarm.name==='navigationWatchdog')serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status!=='running'){await chrome.alarms.clear(alarm.name);return;}if(Date.now()-job.updatedAt>90000)throw Error('페이지 이동 시간이 초과되었습니다. 다시 실행하세요.');const tab=await chrome.tabs.get(job.tabId);if(tab.status==='complete')await collect(job.tabId);}).catch(error=>serial(()=>fail(error)));});
 
 // Auth tokens stay in app cookies. New connections use host-permitted requests;
 // legacy connections retain their same-origin web-app tab transport.
-const syncOrigins=['https://boot-da-good-job.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
+const syncOrigins=['https://boot-da.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
@@ -88,7 +129,7 @@ async function appRequest(connection,path,body){
   try{
    const response=await fetch(connection.origin+(path==='/api/applications'?'/api/extension/applications':path),{
     method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',signal:controller.signal,
-    headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,
+    headers:body?{'Content-Type':'application/json','X-Boot-Da':'1'}:{},body:body?JSON.stringify(body):undefined,
    });
    const data=await response.json();
    if(!response.ok)throw Error(response.status===401?'로그인이 만료되었습니다. 확장에서 다시 로그인하세요.':data.error||'확장 동기화 요청 실패');
@@ -101,10 +142,10 @@ async function appRequest(connection,path,body){
  const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(path,body)=>{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
   try{
-   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Boot-Da-Good-Job':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
+   const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Boot-Da':'1'}:{},body:body?JSON.stringify(body):undefined,signal:controller.signal});
    const data=await response.json();
    if(!response.ok)return {error:data.error||'웹앱 요청 실패',status:response.status};
-   if(body)window.dispatchEvent(new Event('boot-da-good-job-synced'));
+   if(body)window.dispatchEvent(new Event('boot-da-synced'));
    return data;
   }catch(error){return {error:'웹앱 연결 실패: '+(error.message||String(error))};}finally{clearTimeout(timer);}
  },args:[path,body||null]});
@@ -199,7 +240,7 @@ async function handleSyncMessage(message){
   // Only an explicit connection to the same verified production DB may rebind
   // previously approved batches. Keep batch IDs for server-side idempotency.
   let migrated=0;
-  if(message.origin==='https://boot-da-good-job.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
+  if(message.origin==='https://boot-da.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
    const {syncOutbox:jobs=[]}=await chrome.storage.local.get('syncOutbox');
    if(!Array.isArray(jobs))throw Error('전송 대기 목록을 확인해주세요.');
    const updated=jobs.map(job=>{
@@ -229,33 +270,139 @@ async function handleSyncMessage(message){
 
 if(chrome.runtime.onStartup)chrome.runtime.onStartup.addListener(()=>syncSerial(async()=>{const {syncOutbox:jobs=[]}=await chrome.storage.local.get('syncOutbox');if(jobs.length)await chrome.alarms.create('syncRetry',{periodInMinutes:1});return processOutbox();}).catch(()=>{}));
 
+function cleanPostingLinks(postings){
+ const seen=new Set();
+ return (Array.isArray(postings)?postings:[]).slice(0,100).flatMap(posting=>{
+  try{
+   const url=new URL(posting.url);
+   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||seen.has(url.href))return [];
+   seen.add(url.href);
+   return [{title:String(posting.title||'채용공고 원문').slice(0,200),url:url.href}];
+  }catch{return [];}
+ });
+}
+
 // Bind a Jobplanet tab to the verified account and company that initiated it.
 async function handleCompanyLink(message,sender){
  const senderUrl=new URL(sender.tab?.url||'about:blank');
  if(message.type==='startJobplanetLink'){
-  if(!syncOrigins.includes(senderUrl.origin))throw Error('붙다-굿잡 웹앱에서 시작해주세요.');
+  if(!syncOrigins.includes(senderUrl.origin))throw Error('붙다 웹앱에서 시작해주세요.');
   const company=String(message.company||'').normalize('NFKC').trim();if(!company||company.length>100)throw Error('회사명을 확인해주세요.');
   const account=await appRequest({origin:senderUrl.origin},'/api/account');if(!account.userId)throw Error('웹앱에 로그인하세요.');
-  const tab=await chrome.tabs.create({url:'about:blank'});
-  const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
+  const query=jobplanetQueries(company)[0];
+  const {jobplanetLinks={},jobplanetSearchTab:searchTab}=await chrome.storage.session.get(['jobplanetLinks','jobplanetSearchTab']);
+  let tab;
+  if(message.requestId&&searchTab?.awaitingNext&&searchTab.origin===senderUrl.origin&&searchTab.userId===account.userId&&searchTab.sourceTabId===sender.tab.id){
+   try{const existing=await chrome.tabs.get(searchTab.tabId);if(new URL(existing.url).origin==='https://www.jobplanet.co.kr'&&!jobplanetLinks[String(existing.id)])tab=existing;}catch{}
+  }
+  if(!tab)tab=await chrome.tabs.create({url:'about:blank'});
+  const previous=jobplanetLinks[String(tab.id)];
+  if(previous?.requestId&&previous.requestId!==message.requestId){try{await chrome.tabs.sendMessage(previous.sourceTabId,{type:'jobplanetSelectionResult',id:previous.requestId,error:'다른 회사 검색으로 변경되었습니다.'});}catch{}}
+
   for(const [id,context] of Object.entries(jobplanetLinks))if(Date.now()-context.at>86400000)delete jobplanetLinks[id];
-  jobplanetLinks[String(tab.id)]={company,origin:senderUrl.origin,userId:account.userId,at:Date.now()};
-  await chrome.storage.session.set({jobplanetLinks});
-  await chrome.tabs.update(tab.id,{url:'https://www.jobplanet.co.kr/search?query='+encodeURIComponent(company)});return {ok:true};
+  jobplanetLinks[String(tab.id)]={company,origin:senderUrl.origin,userId:account.userId,at:Date.now(),sourceTabId:sender.tab.id,linkTabId:tab.id,progress:message.progress,postings:cleanPostingLinks(message.postings),...(message.requestId?{requestId:message.requestId}:{} )};
+  await chrome.storage.session.set({jobplanetLinks,jobplanetSearchTab:{tabId:tab.id,origin:senderUrl.origin,userId:account.userId,sourceTabId:sender.tab.id}});
+  await chrome.tabs.update(tab.id,{url:'https://www.jobplanet.co.kr/search/companies?query='+encodeURIComponent(query),active:true});return {ok:true,...(message.requestId?{pending:true}:{})};
  }
  if(senderUrl.origin!=='https://www.jobplanet.co.kr')throw Error('잡플래닛 페이지에서만 연결할 수 있습니다.');
  const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');
  const context=jobplanetLinks[String(sender.tab?.id)]||jobplanetLinks[String(sender.tab?.openerTabId)];
- if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('붙다-굿잡에서 회사명을 우클릭해 검색을 시작해주세요.');
+ if(!context||!Number.isFinite(context.at)||!syncOrigins.includes(context.origin)||Date.now()-context.at>86400000)throw Error('붙다에서 회사명을 우클릭해 검색을 시작해주세요.');
  if(!jobplanetLinks[String(sender.tab.id)]){jobplanetLinks[String(sender.tab.id)]={...context};await chrome.storage.session.set({jobplanetLinks});}
- if(message.type==='jobplanetLinkContext')return {ok:true,company:context.company};
+ if(message.type==='jobplanetLinkContext')return {ok:true,company:context.company,selection:!!context.requestId,progress:context.progress,postings:cleanPostingLinks(context.postings),searchQueries:jobplanetQueries(context.company)};
+ if(context.requestId){
+  if(message.type==='cancelJobplanetSelection'){
+   try{await chrome.tabs.sendMessage(context.sourceTabId,{type:'jobplanetSelectionResult',id:context.requestId,error:'회사 선택을 취소했습니다.'});}catch{}
+   for(const [id,entry] of Object.entries(jobplanetLinks))if(entry.requestId===context.requestId)delete jobplanetLinks[id];
+   await chrome.storage.session.set({jobplanetLinks});return {ok:true};
+  }
+  if(Date.now()-context.at>20*60*1000)throw Error('회사 선택 시간이 만료되었습니다. 사이트에서 검색을 다시 시작해주세요.');
+  const account=await appRequest(context,'/api/account');
+  if(account.userId!==context.userId)throw Error('로그인 계정이 변경되었습니다. 사이트에서 다시 검색해주세요.');
+  const source=await chrome.tabs.get(context.sourceTabId);
+  if(new URL(source.url).origin!==context.origin)throw Error('검색을 시작한 사이트가 변경되었습니다.');
+  let result;
+  if(message.type==='confirmJobplanetMissing'){
+   if(!/^\/search(?:\/companies)?$/.test(senderUrl.pathname))throw Error('검색 결과 화면에서 확인해주세요.');
+   result={state:'missing',checkedAt:new Date().toISOString()};
+  }else if(message.type==='selectJobplanetSearchCompany'){
+   if(senderUrl.pathname!=='/search/companies'||message.expectedQuery!==senderUrl.searchParams.get('query')||!/^\d+$/.test(message.expectedCompanyId)||typeof message.expectedName!=='string')throw Error('검색 결과가 변경되었습니다. 현재 검색 화면에서 다시 선택해주세요.');
+   const [execution]=await chrome.scripting.executeScript({target:{tabId:sender.tab.id},func:readJobplanetSearchSelection,args:[{companyId:message.expectedCompanyId,name:message.expectedName,query:message.expectedQuery}]});
+   result=execution?.result;
+   if(result?.state!=='ok')throw Error(result?.error||'선택한 회사의 별점을 확인하지 못했습니다.');
+   try{const [count]=await chrome.scripting.executeScript({target:{tabId:sender.tab.id},func:readJobplanetReviewCount,args:[message.expectedCompanyId]});if(Number.isSafeInteger(count?.result)&&count.result>=0)result.reviewCount=count.result;}catch{}
+   result={...result,matched:true};
+  }else{
+   const companyId=senderUrl.pathname.match(/^\/companies\/(\d+)(?:\/|$)/)?.[1];
+   if(!companyId||companyId!==message.expectedCompanyId)throw Error('기업 페이지가 변경되었습니다. 다시 확인해주세요.');
+   const url='https://www.jobplanet.co.kr/companies/'+companyId;
+   const [execution]=await chrome.scripting.executeScript({target:{tabId:sender.tab.id},func:readJobplanetPage,args:[{companyId,url}]});
+   result=execution?.result;
+   if(result?.state!=='ok')throw Error(result?.error||'현재 기업의 별점을 확인하지 못했습니다.');
+   result={...result,matched:true};
+  }
+  const delivery=await chrome.tabs.sendMessage(context.sourceTabId,{type:'jobplanetSelectionResult',id:context.requestId,result});
+  if(!delivery?.received)throw Error('검색을 시작한 페이지가 새로고침되었습니다. 사이트에서 평점 검색을 다시 눌러주세요.');
+  const completedTabs=[];
+  for(const [id,entry] of Object.entries(jobplanetLinks))if(entry.requestId===context.requestId){completedTabs.push(Number(id));delete jobplanetLinks[id];}
+  await chrome.storage.session.set({jobplanetLinks});
+  // Let the website save this result and start its next queued company in
+  // the same tab, without switching focus back to the website in between.
+  if(Number.isSafeInteger(context.progress?.current)&&context.progress.current>0&&Number.isSafeInteger(context.progress?.total)&&context.progress.current<context.progress.total){
+   await chrome.storage.session.set({jobplanetSearchTab:{tabId:sender.tab.id,origin:context.origin,userId:context.userId,sourceTabId:context.sourceTabId,awaitingNext:true}});
+   return {ok:true};
+  }
+  // The website has acknowledged the selection. Close only this request's
+  // Jobplanet tabs; leave tabs that have navigated elsewhere alone.
+  for(const tabId of completedTabs){
+   try{const tab=await chrome.tabs.get(tabId);if(new URL(tab.url).origin==='https://www.jobplanet.co.kr')await chrome.tabs.remove(tabId);}catch{}
+  }
+  try{await chrome.tabs.update(context.sourceTabId,{active:true});}catch{}
+  try{await chrome.windows.update(source.windowId,{focused:true});}catch{}
+  return {ok:true};
+ }
  if(!/^\/companies\/\d+(?:\/|$)/.test(senderUrl.pathname))throw Error('검색 결과에서 정확한 기업 페이지를 먼저 열어주세요.');
  const companyId=senderUrl.pathname.match(/\/companies\/(\d+)/)[1];
  if(message.expectedCompanyId!==companyId)throw Error('기업 페이지가 변경되었습니다. 현재 페이지를 다시 확인하고 연결해주세요.');
  const url='https://www.jobplanet.co.kr/companies/'+companyId;
- const result=await appRequest(context,'/api/company-link',{expectedUserId:context.userId,company:context.company,url});
+ const [page]=await chrome.scripting.executeScript({target:{tabId:sender.tab.id},func:readJobplanetPage,args:[{companyId,url}]});
+ const detail=page?.result;
+ const result=await appRequest(context,'/api/company-link',{expectedUserId:context.userId,company:context.company,url,logoUrl:detail?.logoUrl,...(detail?.state==='ok'?{rating:detail.rating,reviewCount:detail.reviewCount,checkedAt:detail.checkedAt}:{})});
  if(result.userId!==context.userId)throw Error('계정 확인에 실패했습니다. 다시 연결해주세요.');
+ // Return to the initiating website only after the company link was saved.
+ const completedTabs=[];
+ for(const [id,entry] of Object.entries(jobplanetLinks))if(entry.linkTabId===context.linkTabId&&context.linkTabId!==undefined){completedTabs.push(Number(id));delete jobplanetLinks[id];}
+ await chrome.storage.session.set({jobplanetLinks});
+ for(const tabId of completedTabs){
+  try{const tab=await chrome.tabs.get(tabId);if(new URL(tab.url).origin==='https://www.jobplanet.co.kr')await chrome.tabs.remove(tabId);}catch{}
+ }
+ try{const source=await chrome.tabs.get(context.sourceTabId);if(new URL(source.url).origin===context.origin){await chrome.tabs.update(source.id,{active:true});await chrome.windows.update(source.windowId,{focused:true});}}catch{}
  return {ok:true,matchedRows:result.matchedRows,url};
 }
 
 chrome.tabs.onRemoved.addListener(tabId=>{syncSerial(async()=>{const {jobplanetLinks={}}=await chrome.storage.session.get('jobplanetLinks');if(jobplanetLinks[String(tabId)]){delete jobplanetLinks[String(tabId)];await chrome.storage.session.set({jobplanetLinks});}}).catch(()=>{});});
+
+async function lookupWithSession(message,sender){
+ const origin=new URL(sender.tab?.url||'about:blank').origin;
+ if(!syncOrigins.includes(origin))throw Error('붙다에서 검색해주세요.');
+ if(message.input?.action==='progress'){
+  const {jobplanetSearchTab:tab}=await chrome.storage.session.get('jobplanetSearchTab');
+  if(tab?.origin!==origin||tab.sourceTabId!==sender.tab.id)return {result:{state:'unavailable'}};
+  try{await chrome.tabs.sendMessage(tab.tabId,{type:'jobplanetProgress',progress:message.input.progress});}catch{}
+  return {result:{state:'ok'}};
+ }
+ if(message.input?.company){
+  if(typeof message.requestId!=='string'||message.requestId.length>100)throw Error('검색 요청을 확인해주세요.');
+  return syncSerial(()=>handleCompanyLink({type:'startJobplanetLink',company:message.input.company,requestId:message.requestId,progress:message.input.progress,postings:message.input.postings},sender));
+ }
+ const url=jobplanetCompanyUrl(message.input?.url);
+ const tab=await chrome.tabs.create({url,active:true});
+ for(let i=0;i<60;i++){
+  const current=await chrome.tabs.get(tab.id);
+  if(current.status==='complete'&&new URL(current.url).pathname.match(/^\/companies\/(\d+)/)?.[1]===new URL(url).pathname.split('/')[2])break;
+  await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ const [execution]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readJobplanetPage,args:[{companyId:new URL(url).pathname.split('/')[2],url}]});
+ if(execution?.result?.state!=='ok')throw Error(execution?.result?.error||'별점을 확인하지 못했습니다.');
+ return {result:execution.result};
+}

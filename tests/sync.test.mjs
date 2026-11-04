@@ -9,7 +9,7 @@ function setup(webOrigin='http://127.0.0.1:3000'){
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values)),remove:async name=>{delete state[name]}}},tabs:{query:async()=>offline?[]:[{id:7,url:webOrigin+'/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test',databaseUrl}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
  chrome.identity={getRedirectURL:path=>'https://'+'a'.repeat(32)+'.chromiumapp.org/'+path,launchWebAuthFlow:async options=>authFlow?authFlow(options):chrome.identity.getRedirectURL('callback')+'?ok=1&state='+new URL(options.url).searchParams.get('state')};
  const directFetch=async(url,options)=>{direct.push({url,options});if(offline)throw Error('offline');if(url.endsWith('/api/account'))return {ok:true,json:async()=>({userId:loggedIn,email:loggedIn+'@test',databaseUrl})};const body=JSON.parse(options.body);if(body.expectedUserId!==loggedIn)return {ok:false,status:409,json:async()=>({error:'account changed'})};sent.push(body);return {ok:true,json:async()=>({userId:loggedIn,result:{inserted:body.records.length}})};};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID},AbortController,setTimeout,clearTimeout,fetch:directFetch});
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID},AbortController,setTimeout,clearTimeout,fetch:directFetch});
  return {state,sent,listeners,direct,setAuthFlow:value=>authFlow=value,setDatabase:value=>databaseUrl=value,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const row={source:'saramin',applicationId:'100',company:'샘플',position:'개발',status:'지원완료'};
@@ -85,12 +85,12 @@ test('sync rejects unapproved origins and never uploads unbound old local rows i
 });
 
 test('production origin connects and syncs while lookalike domains are rejected',async()=>{
- const productionOrigin='https://boot-da-good-job.vercel.app';
+ const productionOrigin='https://boot-da.vercel.app';
  const t=setup(productionOrigin);
  assert.equal((await t.send({type:'connectSync',origin:productionOrigin})).ok,true);
  assert.equal((await t.send({type:'syncApproved',records:[row]})).ok,true);
  assert.equal(t.sent.length,1);
- for(const deniedOrigin of ['http://boot-da-good-job.vercel.app','https://boot-da-good-job.vercel.app.evil.example','https://other.vercel.app']){
+ for(const deniedOrigin of ['http://boot-da.vercel.app','https://boot-da.vercel.app.evil.example','https://other.vercel.app']){
   assert.match((await t.send({type:'connectSync',origin:deniedOrigin})).error,/허용/);
  }
  const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
@@ -104,24 +104,24 @@ test('connection page account checks do not bind or upload, and stale account ap
 test('disconnect preserves local records and per-account queued batches',async()=>{const t=setup();await t.send({type:'connectSync',origin});t.setOffline(true);await t.send({type:'syncApproved',records:[row]});await t.send({type:'disconnectSync'});assert.equal(t.state.syncConnection,undefined);assert.equal(t.state.syncOutbox.length,1);});
 
 test('explicit production connection migrates only same-user legacy batches in the verified database',async()=>{
- const t=setup('https://boot-da-good-job.vercel.app');
+ const t=setup('https://boot-da.vercel.app');
  const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row],preserveStatus:true};
  const other={...old,id:randomUUID(),userId:'user-b'};
  t.state.syncOutbox=[old,other];
- await t.send({type:'checkSyncAccount',origin:'https://boot-da-good-job.vercel.app'});
+ await t.send({type:'checkSyncAccount',origin:'https://boot-da.vercel.app'});
  assert.equal(t.state.syncOutbox[0].origin,old.origin);assert.equal(t.sent.length,0);
- const result=await t.send({type:'connectSync',origin:'https://boot-da-good-job.vercel.app',expectedUserId:'user-a'});
+ const result=await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'});
  assert.equal(result.migrated,1);assert.equal(t.sent.length,1);assert.equal(t.sent[0].batchId,old.id);assert.equal(t.sent[0].preserveStatus,true);
  assert.deepEqual(t.state.syncOutbox,[other]);
 });
 test('legacy batches stay queued if database identity is missing or different, or account approval is stale',async()=>{
  for(const database of [undefined,'https://other.supabase.co']){
-  const t=setup('https://boot-da-good-job.vercel.app');t.setDatabase(database);
+  const t=setup('https://boot-da.vercel.app');t.setDatabase(database);
   const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];
-  await t.send({type:'connectSync',origin:'https://boot-da-good-job.vercel.app',expectedUserId:'user-a'});
+  await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'});
   assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
  }
- const t=setup('https://boot-da-good-job.vercel.app');const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];t.setUser('user-b');
- assert.match((await t.send({type:'connectSync',origin:'https://boot-da-good-job.vercel.app',expectedUserId:'user-a'})).error,/변경/);
+ const t=setup('https://boot-da.vercel.app');const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];t.setUser('user-b');
+ assert.match((await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'})).error,/변경/);
  assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
 });

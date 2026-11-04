@@ -9,6 +9,6 @@ if ($ExpectedTag -and $ExpectedTag -cne "extension-v$version") {
 }
 $outputPath = Join-Path $repoRoot 'dist'
 New-Item -ItemType Directory -Force $outputPath | Out-Null
-$archivePath = Join-Path $outputPath "boot-da-good-job-extension-$version.zip"
+$archivePath = Join-Path $outputPath "bootda-extension-$version.zip"
 Compress-Archive -Path (Join-Path $extensionPath '*') -DestinationPath $archivePath -Force
 Write-Output $archivePath
