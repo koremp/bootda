@@ -90,3 +90,39 @@ it("reports storage failures and allows an account with no saved preference", as
   });
   expect(await (await GET()).json()).toEqual({ userId: "a", filters: null });
 });
+
+it("saves platform preferences and rejects invalid platform values", async () => {
+  const selected = { ...filters, source: "wanted" };
+  expect(
+    (await POST(request({ expectedUserId: "a", filters: selected }))).status,
+  ).toBe(200);
+  expect(mocks.updateUser).toHaveBeenCalledWith({
+    data: { ledger_filters: selected },
+  });
+  expect(
+    (
+      await POST(
+        request({ expectedUserId: "a", filters: { ...filters, source: 123 } }),
+      )
+    ).status,
+  ).toBe(400);
+});
+
+it("saves multiple platforms and rejects malformed selections", async () => {
+  const selected = { ...filters, sources: ["wanted", "saramin"] };
+  expect(
+    (await POST(request({ expectedUserId: "a", filters: selected }))).status,
+  ).toBe(200);
+  expect(mocks.updateUser).toHaveBeenCalledWith({
+    data: { ledger_filters: selected },
+  });
+  for (const sources of ["wanted", [123], [""], Array(101).fill("wanted")]) {
+    expect(
+      (
+        await POST(
+          request({ expectedUserId: "a", filters: { ...filters, sources } }),
+        )
+      ).status,
+    ).toBe(400);
+  }
+});

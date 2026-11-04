@@ -18,11 +18,13 @@ import {
   stageFor,
   groupCompanies,
   companyKey,
+  companyInfo,
   jobplanetSearch,
 } from "@/lib/career.mjs";
 import { parseCSV } from "../shared/core.mjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateFilter } from "@/components/date-filter";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -65,6 +67,8 @@ import { useCompanyLinks } from "./use-company-links";
 import DeleteRecordsDialog from "./delete-records-dialog";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
+import { CompanyLogo } from "@/components/company-logo";
+import { PersonalRatingSelect } from "@/components/personal-rating-select";
 import { parseLedgerFilters } from "@/lib/ledger-filters";
 import { applicationSources, sourceLabel } from "@/lib/application-sources";
 const labels: Record<string, string> = {
@@ -294,6 +298,7 @@ export default function Ledger({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [repeatedOnly, setRepeatedOnly] = useState(false);
+  const [sources, setSources] = useState<string[]>([]);
   const [filtersOwner, setFiltersOwner] = useState<string | null>(null);
   const [filterStorageError, setFilterStorageError] = useState(false);
   const [accountFilterMessage, setAccountFilterMessage] = useState("");
@@ -334,7 +339,17 @@ export default function Ledger({
   }, [board]);
   useEffect(() => {
     setPage(1);
-  }, [query, filter, dateFrom, dateTo, repeatedOnly, sort, tab, pageSize]);
+  }, [
+    query,
+    filter,
+    sources,
+    dateFrom,
+    dateTo,
+    repeatedOnly,
+    sort,
+    tab,
+    pageSize,
+  ]);
   useEffect(() => {
     searchUpdate.current.cancel();
     const session = ++filterSession.current;
@@ -359,6 +374,13 @@ export default function Ledger({
     setSearchInput(text("query"));
     setQuery(text("query"));
     setFilter(text("filter"));
+    setSources(
+      Array.isArray(saved.sources)
+        ? saved.sources.filter((v): v is string => typeof v === "string")
+        : text("source")
+          ? [text("source")]
+          : [],
+    );
     setDateFrom(date("dateFrom"));
     setDateTo(date("dateTo"));
     setRepeatedOnly(saved.repeatedOnly === true);
@@ -381,6 +403,7 @@ export default function Ledger({
           setSearchInput(saved.query);
           setQuery(saved.query);
           setFilter(saved.filter);
+          setSources(saved.sources ?? (saved.source ? [saved.source] : []));
           setDateFrom(saved.dateFrom);
           setDateTo(saved.dateTo);
           setRepeatedOnly(saved.repeatedOnly === true);
@@ -414,6 +437,7 @@ export default function Ledger({
         filter,
         dateFrom,
         dateTo,
+        ...(sources.length ? { sources } : {}),
         ...(repeatedOnly ? { repeatedOnly: true } : {}),
       });
       const response = await fetch("/api/ledger-filters", {
@@ -453,6 +477,7 @@ export default function Ledger({
           filter,
           dateFrom,
           dateTo,
+          ...(sources.length ? { sources } : {}),
           ...(repeatedOnly ? { repeatedOnly: true } : {}),
         }),
       );
@@ -464,6 +489,7 @@ export default function Ledger({
     userId,
     filtersOwner,
     searchInput,
+    sources,
     filter,
     dateFrom,
     dateTo,
@@ -475,12 +501,62 @@ export default function Ledger({
     throttle(() => void refreshLatest.current(), 1000),
   ).current;
   const autoLinks = useCompanyLinks(rows, ready, saving, save);
+  const [searchConfirmation, setSearchConfirmation] = useState<{
+    companyIds: string[];
+    count: number;
+  } | null>(null);
+  function requestCompanySearch(companyIds?: string[]) {
+    const selected = companyIds === undefined ? null : new Set(companyIds);
+    const ids = groupCompanies(rows)
+      .filter((g) =>
+        selected
+          ? selected.has(g.id)
+          : !g.rows.some(
+              (r) =>
+                r.jobplanet?.url ||
+                (r.jobplanet?.state && r.jobplanet.state !== "unlinked"),
+            ),
+      )
+      .map((g) => g.id);
+    setSearchConfirmation({ companyIds: ids, count: ids.length });
+  }
+
   const groups = groupCompanies(rows),
     companyGroups = new Map(groups.map((g) => [g.id, g]));
+  async function updatePersonalRating(
+    companyId: string,
+    rating: number | undefined,
+  ) {
+    if (!ready || saving) return false;
+    try {
+      if (
+        rating !== undefined &&
+        (!Number.isFinite(rating) || rating < 0 || rating > 5)
+      )
+        throw Error("주관적 별점은 0~5 사이여야 합니다.");
+      const next = rows.map((row) =>
+        companyKey(row.company) === companyId
+          ? { ...row, jobplanet: { ...row.jobplanet, personalRating: rating } }
+          : row,
+      );
+      const saved = await save(next);
+      if (!saved)
+        setError(
+          "주관적 별점을 저장하지 못했습니다. 다시 입력하거나 선택해주세요.",
+        );
+      return saved;
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "주관적 별점 저장 실패",
+      );
+      return false;
+    }
+  }
   const visible = rows
     .map((r, i) => ({ r, i }))
     .filter(
       ({ r }) =>
+        (!sources.length || sources.includes(r.source)) &&
         (!repeatedOnly ||
           (companyGroups.get(companyKey(r.company))?.rows.length || 0) > 1) &&
         (!filter ||
@@ -575,6 +651,13 @@ export default function Ledger({
   }, [totalPages]);
   const checkedIds = new Set(checked);
   const selectedCount = rows.filter((r) => checkedIds.has(key(r))).length;
+  const selectedCompanyIds = [
+    ...new Set(
+      rows
+        .filter((r) => checkedIds.has(key(r)))
+        .map((r) => companyKey(r.company)),
+    ),
+  ];
   async function updateSelectedStatus() {
     if (!bulkStatus || saving) return;
     const next = rows.map((r) =>
@@ -826,13 +909,71 @@ export default function Ledger({
           </Button>
         </div>
       </div>
+      {searchConfirmation && (
+        <section
+          aria-label="잡플래닛 검색 시작 확인"
+          className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4"
+        >
+          <h2 className="font-semibold">
+            {searchConfirmation.count}개 회사의 잡플래닛 평점을 검색할까요?
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            같은 회사의 공고는 한 번만 검색합니다. 잡플래닛에서 회사를 선택하면
+            별점과 리뷰 수를 저장하며, 주관적 별점과 메모는 유지합니다.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button
+              disabled={
+                !searchConfirmation.count ||
+                !ready ||
+                saving ||
+                !autoLinks.paused
+              }
+              onClick={() => {
+                const ids = searchConfirmation.companyIds;
+                setSearchConfirmation(null);
+                autoLinks.retry(ids);
+              }}
+            >
+              검색 시작
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setSearchConfirmation(null)}
+            >
+              취소
+            </Button>
+          </div>
+        </section>
+      )}
       {autoLinks.status && (
         <div
           role="status"
           className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-white px-4 py-3 text-xs text-muted-foreground"
         >
           {autoLinks.loading && <Loader2 className="size-3.5 animate-spin" />}
-          <span className="flex-1">{autoLinks.status}</span>
+          <div className="flex-1">
+            <span>{autoLinks.status}</span>
+            {!!autoLinks.progress?.total && (
+              <div className="mt-2 flex items-center gap-2">
+                <progress
+                  aria-label="잡플래닛 자동연결 진행률"
+                  className="h-2 w-40 accent-primary"
+                  max={autoLinks.progress.total}
+                  value={autoLinks.progress.completed}
+                />
+                <span>
+                  {autoLinks.progress.completed} / {autoLinks.progress.total}개
+                  완료 (
+                  {Math.round(
+                    (autoLinks.progress.completed / autoLinks.progress.total) *
+                      100,
+                  )}
+                  %) · {autoLinks.progress.current}번째 회사
+                </span>
+              </div>
+            )}
+          </div>
           {autoLinks.paused && (
             <a
               className="text-primary underline"
@@ -843,10 +984,35 @@ export default function Ledger({
               확장 설치·업데이트
             </a>
           )}
-          {autoLinks.paused ? (
-            <Button variant="ghost" size="xs" onClick={() => autoLinks.retry()}>
-              잡플래닛 평점 검색
+          {autoLinks.paused && selectedCompanyIds.length > 0 && (
+            <Button
+              size="xs"
+              disabled={!ready || saving}
+              onClick={() => requestCompanySearch(selectedCompanyIds)}
+            >
+              선택한 회사 {selectedCompanyIds.length}개 평점 재검색
             </Button>
+          )}
+          {autoLinks.paused ? (
+            <>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => requestCompanySearch()}
+            >
+              미연결 회사 평점 검색
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={!ready || saving || !groups.some((g) => g.rows.some((r) => r.jobplanet?.url))}
+              onClick={() => requestCompanySearch(
+                groups.filter((g) => g.rows.some((r) => r.jobplanet?.url)).map((g) => g.id),
+              )}
+            >
+              연결한 회사 평점·리뷰 수 갱신
+            </Button>
+            </>
           ) : (
             <Button variant="ghost" size="xs" onClick={autoLinks.pause}>
               일시 중지
@@ -861,11 +1027,11 @@ export default function Ledger({
       )}
       <fieldset disabled={!ready || (saving && !board)} className="min-w-0">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            <div className="relative">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-3 top-3 size-3.5 text-muted-foreground" />
               <Input
-                className="w-60 bg-white pl-9"
+                className="w-full bg-white pl-9 sm:w-60"
                 aria-label="검색"
                 placeholder="회사, 직무, 메모 검색"
                 value={searchInput}
@@ -892,6 +1058,52 @@ export default function Ledger({
                 <option key={s}>{s}</option>
               ))}
             </select>
+            <fieldset
+              aria-label="채용플랫폼 필터"
+              className="flex flex-wrap items-center gap-3 rounded-md border bg-white px-3 py-2 text-xs"
+            >
+              <legend className="px-1">채용플랫폼</legend>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!sources.length}
+                  onChange={() => {
+                    editFilters();
+                    setSources([]);
+                  }}
+                />
+                전체
+              </label>
+              {Array.from(
+                new Set([
+                  "email",
+                  "company",
+                  ...rows.map((r) => r.source),
+                  ...sources,
+                ]),
+              )
+                .sort()
+                .map((platform) => (
+                  <label
+                    key={platform}
+                    className="flex cursor-pointer items-center gap-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sources.includes(platform)}
+                      onChange={(e) => {
+                        editFilters();
+                        setSources((current) =>
+                          e.target.checked
+                            ? [...current, platform]
+                            : current.filter((value) => value !== platform),
+                        );
+                      }}
+                    />
+                    {sourceLabel(platform)}
+                  </label>
+                ))}
+            </fieldset>
             <label className="flex cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-xs">
               <input
                 type="checkbox"
@@ -903,34 +1115,27 @@ export default function Ledger({
               />
               여러 번 지원한 회사만
             </label>
-            <label className="flex items-center gap-2 text-xs">
-              지원일 시작
-              <Input
-                type="date"
-                aria-label="지원일 시작"
-                className="w-40 bg-white"
+            <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto sm:gap-3">
+              <DateFilter
+                label="지원일 시작"
                 value={dateFrom}
                 max={dateTo || undefined}
-                onChange={(e) => {
+                onChange={(value) => {
                   editFilters();
-                  setDateFrom(e.target.value);
+                  setDateFrom(value);
                 }}
               />
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              지원일 종료
-              <Input
-                type="date"
-                aria-label="지원일 종료"
-                className="w-40 bg-white"
+              <DateFilter
+                label="지원일 종료"
                 value={dateTo}
                 min={dateFrom || undefined}
-                onChange={(e) => {
+                maxToday
+                onChange={(value) => {
                   editFilters();
-                  setDateTo(e.target.value);
+                  setDateTo(value);
                 }}
               />
-            </label>
+            </div>
             <Button
               variant="outline"
               onClick={() => {
@@ -939,6 +1144,7 @@ export default function Ledger({
                 setSearchInput("");
                 setQuery("");
                 setFilter("");
+                setSources([]);
                 setDateFrom("");
                 setDateTo("");
                 setRepeatedOnly(false);
@@ -1109,6 +1315,13 @@ export default function Ledger({
         {selectedCount > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3 text-xs">
             <span>{selectedCount}건 선택</span>
+            <Button
+              size="sm"
+              disabled={!ready || saving || !autoLinks.paused}
+              onClick={() => requestCompanySearch(selectedCompanyIds)}
+            >
+              선택한 회사 {selectedCompanyIds.length}개 평점 재검색
+            </Button>
             <select
               aria-label="일괄 변경할 지원 상태"
               className="native-select"
@@ -1259,6 +1472,13 @@ export default function Ledger({
                             onClick={() => setCompany(companyKey(r.company))}
                             className="text-left text-[13px] font-semibold hover:text-primary"
                           >
+                            <CompanyLogo
+                              rows={
+                                companyGroups.get(companyKey(r.company))
+                                  ?.rows || [r]
+                              }
+                              className="mr-2 inline-block size-6"
+                            />
                             {r.company}
                           </button>
                           <GripVertical className="size-3.5 text-muted-foreground/50" />
@@ -1334,14 +1554,12 @@ export default function Ledger({
             {visibleCompanies
               .slice(pageStart, pageStart + pageSize)
               .map((g) => {
-                const info = g.rows.find((r) => r.jobplanet)?.jobplanet;
+                const info = companyInfo(g.rows);
                 return (
                   <Card key={g.id} className="gap-4 p-5 shadow-none">
                     <div className="flex justify-between">
                       <div className="flex items-center gap-3">
-                        <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-sm font-semibold text-primary">
-                          {g.name[0]}
-                        </span>
+                        <CompanyLogo rows={g.rows} />
                         <div>
                           <h2
                             tabIndex={0}
@@ -1379,19 +1597,37 @@ export default function Ledger({
                     </div>
                     <div className="rounded-lg bg-muted/70 p-3 text-xs">
                       <div className="flex items-center gap-1.5">
+                        <span className="text-muted-foreground">
+                          잡플래닛 별점
+                        </span>
                         <Star className="size-3 text-amber-500" />
                         {info?.rating !== undefined
-                          ? `${info.rating.toFixed(1)} / 5.0`
-                          : "평점 미확인"}
+                          ? `${info.rating.toFixed(1)}${info.reviewCount !== undefined ? "/" + info.reviewCount.toLocaleString() + "개" : ""}`
+                          : info?.state === "missing" || info?.state === "ok"
+                            ? "잡플래닛 평점 없음"
+                            : "평점 미확인"}
                         <span className="ml-auto text-muted-foreground">
                           {info?.reviewCount !== undefined
-                            ? `리뷰 ${info.reviewCount.toLocaleString()}건`
+                            ? "리뷰 기준"
                             : info?.state === "missing"
-                              ? "회사 페이지 없음"
+                              ? "잡플래닛 평점 없음"
                               : info?.state === "blocked"
                                 ? "접근 차단"
                                 : "잡플래닛 미연결"}
                         </span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          주관적 별점
+                        </span>
+                        <PersonalRatingSelect
+                          company={g.name}
+                          value={info?.personalRating}
+                          disabled={saving}
+                          onChange={(rating) =>
+                            updatePersonalRating(g.id, rating)
+                          }
+                        />
                       </div>
                       {info?.note && (
                         <p className="mt-2 line-clamp-2 leading-5 text-muted-foreground">
@@ -1405,7 +1641,7 @@ export default function Ledger({
                       size="sm"
                       onClick={() => setCompany(g.id)}
                     >
-                      기업 정보 · 잡플래닛 연결
+                      잡플래닛 별점 / 주관적 별점 관리
                       <ExternalLink className="size-3" />
                     </Button>
                   </Card>
@@ -1445,7 +1681,8 @@ export default function Ledger({
                   {sortHeader("company", "회사 / 직무")}
                   {sortHeader("appliedAt", "지원일")}
                   {sortHeader("status", "지원 상태")}
-                  <TableHead>기업 정보</TableHead>
+                  <TableHead>잡플래닛 별점</TableHead>
+                  <TableHead>주관적 별점</TableHead>
                   {sortHeader("notes", "메모 / 이력")}
                   <TableHead className="w-20">관리</TableHead>
                 </TableRow>
@@ -1453,7 +1690,7 @@ export default function Ledger({
               <TableBody>
                 {pageRows.map(({ r, i }) => {
                   const g = companyGroups.get(companyKey(r.company)),
-                    info = g?.rows.find((x) => x.jobplanet)?.jobplanet;
+                    info = g ? companyInfo(g.rows) : undefined;
                   return (
                     <TableRow key={key(r)}>
                       <TableCell className="pl-4">
@@ -1472,9 +1709,10 @@ export default function Ledger({
                       </TableCell>
                       <TableCell className="min-w-56 py-4">
                         <div className="flex items-center gap-3">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/60 text-xs font-semibold text-primary">
-                            {r.company[0]}
-                          </span>
+                          <CompanyLogo
+                            rows={g?.rows || [r]}
+                            className="size-9"
+                          />
                           <div>
                             <div className="flex items-center gap-2">
                               <button
@@ -1546,11 +1784,21 @@ export default function Ledger({
                         >
                           <Star className="size-3 text-amber-500" />
                           {info?.rating !== undefined
-                            ? info.rating.toFixed(1)
-                            : info?.state === "missing"
-                              ? "페이지 없음"
-                              : "기업 정보 연결"}
+                            ? `${info.rating.toFixed(1)}${info.reviewCount !== undefined ? "/" + info.reviewCount.toLocaleString() + "개" : ""}`
+                            : info?.state === "missing" || info?.state === "ok"
+                              ? "잡플래닛 평점 없음"
+                              : "잡플래닛 연결"}
                         </button>
+                      </TableCell>
+                      <TableCell>
+                        <PersonalRatingSelect
+                          company={r.company}
+                          value={info?.personalRating}
+                          disabled={saving}
+                          onChange={(rating) =>
+                            updatePersonalRating(companyKey(r.company), rating)
+                          }
+                        />
                       </TableCell>
                       <TableCell className="max-w-52">
                         <Input
@@ -1800,7 +2048,8 @@ export default function Ledger({
           company={currentCompany.name}
           count={currentCompany.rows.length}
           applications={currentCompany.rows}
-          initial={currentCompany.rows.find((r) => r.jobplanet)?.jobplanet}
+          initial={companyInfo(currentCompany.rows)}
+          searchInProgress={!autoLinks.paused}
           onClose={() => setCompany(null)}
           onSave={async (info: CompanyInfo) => {
             try {

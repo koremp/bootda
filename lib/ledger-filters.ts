@@ -1,5 +1,7 @@
 export type LedgerFilters = {
   query: string;
+  source?: string;
+  sources?: string[];
   filter: string;
   dateFrom: string;
   dateTo: string;
@@ -32,8 +34,20 @@ export function parseLedgerFilters(value: unknown): LedgerFilters {
       throw Error("유효한 날짜를 입력하세요.");
     return v;
   };
+  if (
+    input.sources !== undefined &&
+    (!Array.isArray(input.sources) ||
+      input.sources.length > 100 ||
+      input.sources.some((v) => typeof v !== "string" || !v || v.length > 2000))
+  )
+    throw Error("필터 값이 올바르지 않습니다.");
+  const sources = input.sources as string[] | undefined;
   const result = {
     query: text("query", 2000),
+    ...(sources?.length ? { sources: Array.from(new Set(sources)) } : {}),
+    ...(input.source !== undefined && input.source !== ""
+      ? { source: text("source", 2000) }
+      : {}),
     filter: text("filter", 2000),
     dateFrom: date("dateFrom"),
     dateTo: date("dateTo"),

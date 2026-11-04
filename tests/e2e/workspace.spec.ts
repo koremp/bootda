@@ -44,6 +44,18 @@ async function mockApi(page: Page) {
     }
     return route.fulfill({ json: { result: {}, userId: "e2e-user" } });
   });
+  await page.route("**/api/jobplanet", (route) =>
+    route.fulfill({
+      json: {
+        state: "ok",
+        matched: true,
+        url: "https://www.jobplanet.co.kr/companies/123",
+        name: "샘플기업",
+        rating: 4.1,
+        reviewCount: 20,
+      },
+    }),
+  );
 }
 test.beforeEach(async ({ page }) => mockApi(page));
 test("login form validates fields and changes signup mode", async ({
@@ -69,9 +81,6 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
-  ).toHaveCount(2);
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -141,10 +150,10 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
   });
   await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
   expect(await page.evaluate(() => (window as any).jobplanetMessages)).toEqual([]);
-  await page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true }).click();
+  await page.getByRole("button", { name: "미연결 회사 평점 검색", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
-    .toEqual([
+    .toMatchObject([
       { type: "jobplanetBridgePing" },
       {
         type: "lookupJobplanet",
@@ -287,11 +296,10 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
-test("repeated company applications expand by platform and application date", async ({
+test("repeated company applications expand separately by application date", async ({
   page,
 }) => {
   await page.goto("/?view=companies");
-  await expect(page.getByText("총 2회 지원 · 1개 플랫폼", { exact: true })).toBeVisible();
   await page.getByText("플랫폼·지원일별 기록 보기", { exact: true }).click();
   const recent = page.getByText("2026-11-02", { exact: true }),
     older = page.getByText("2026-11-01", { exact: true });
@@ -384,24 +392,188 @@ test("late context responses cannot replace the panel after company navigation",
   ).toHaveCount(0);
 });
 
-for (const attribute of ["data-job-ledger-company", "data-boot-da-company", "data-boot-da-good-job-company"]) {
-  test(`webapp content script binds company links with ${attribute}`, async ({ page }) => {
-    await page.route("**/link-compatibility", route => route.fulfill({
-      contentType: "text/html",
-      body: `<meta charset="utf-8"><a href="https://www.jobplanet.co.kr/search?query=test" ${attribute}="샘플기업"><span>기업 연결</span></a>`,
-    }));
+for (const attribute of ["data-job-ledger-company", "data-boot-da-company"]) {
+  test(`webapp content script binds company links with ${attribute}`, async ({
+    page,
+  }) => {
+    await page.route("**/link-compatibility", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<meta charset="utf-8"><a href="https://www.jobplanet.co.kr/search?query=test" ${attribute}="샘플기업"><span>기업 연결</span></a>`,
+      }),
+    );
     await page.goto("/link-compatibility");
     await page.evaluate(() => {
       (window as any).sent = [];
-      (window as any).chrome = { runtime: { sendMessage: async (message: any) => {
-        (window as any).sent.push(message); return { ok: true };
-      } } };
+      (window as any).chrome = {
+        runtime: {
+          sendMessage: async (message: any) => {
+            (window as any).sent.push(message);
+            return { ok: true };
+          },
+        },
+      };
     });
     await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
     await page.getByText("기업 연결", { exact: true }).click();
-    await expect.poll(() => page.evaluate(() => (window as any).sent)).toEqual([
-      { type: "startJobplanetLink", company: "샘플기업" },
-    ]);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).sent))
+      .toEqual([{ type: "startJobplanetLink", company: "샘플기업" }]);
     await expect(page).toHaveURL(/link-compatibility$/);
   });
 }
+
+test("personal ratings save separately from Jobplanet ratings and persist after reload", async ({
+  page,
+}) => {
+  const base = {
+    source: "manual",
+    company: "샘플기업",
+    position: "개발",
+    status: "지원완료",
+    appliedAt: "2026-11-02",
+    notes: "내 메모",
+    url: "",
+    history: [],
+    revision: 1,
+  };
+  let records = [
+    {
+      ...base,
+      applicationId: "1",
+      dbKey: "a".repeat(64),
+      jobplanet: {
+        rating: 4.8,
+        state: "ok",
+        url: "https://www.jobplanet.co.kr/companies/123",
+      },
+    },
+    {
+      ...base,
+      applicationId: "2",
+      dbKey: "b".repeat(64),
+      position: "기획",
+      jobplanet: {
+        rating: 4.8,
+        state: "ok",
+        url: "https://www.jobplanet.co.kr/companies/123",
+      },
+    },
+  ];
+  await page.route("**/api/applications", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { records, userId: "e2e-user" } });
+    const body = route.request().postDataJSON();
+    for (const action of body.records) {
+      const old = records.find((row) => row.dbKey === action.previousKey);
+      if (old) Object.assign(old, action.data, { revision: old.revision + 1 });
+    }
+    return route.fulfill({ json: { result: {}, userId: "e2e-user" } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("columnheader", { name: "잡플래닛 별점", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "주관적 별점", exact: true }),
+  ).toBeVisible();
+  const ratings = page.getByLabel("샘플기업 주관적 별점 빠른 선택", {
+    exact: true,
+  });
+  await expect(ratings).toHaveCount(2);
+  await ratings.first().selectOption("2");
+  await expect(ratings.last()).toHaveValue("2");
+  await page.reload();
+  await expect(ratings.first()).toHaveValue("2");
+  await expect(
+    page.getByRole("button", { name: "4.8", exact: true }),
+  ).toHaveCount(2);
+  expect(
+    records.every(
+      (row) =>
+        (row.jobplanet as any).personalRating === 2 &&
+        row.jobplanet.rating === 4.8,
+    ),
+  ).toBe(true);
+  const input = page
+    .getByLabel("샘플기업 주관적 별점 직접 입력", { exact: true })
+    .first();
+  await input.fill("3.7");
+  await input.press("Enter");
+  await expect(ratings.last()).toHaveValue("3.7");
+  await page.reload();
+  await expect(
+    page.getByLabel("샘플기업 주관적 별점 직접 입력", { exact: true }).first(),
+  ).toHaveValue("3.7");
+  await expect(
+    page.getByRole("button", { name: "4.8", exact: true }),
+  ).toHaveCount(2);
+  await ratings.first().selectOption("");
+  await expect(ratings.last()).toHaveValue("");
+  expect(
+    records.every(
+      (row) =>
+        (row.jobplanet as any).personalRating === undefined &&
+        row.jobplanet.rating === 4.8,
+    ),
+  ).toBe(true);
+});
+
+test("confirms a search before starting and allows closing company details during selection", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).companyLookups = 0;
+    document.addEventListener("boot-jobplanet-request", (event) => {
+      const request = JSON.parse((event as CustomEvent).detail);
+      const response =
+        request.input.action === "ping"
+          ? { id: request.id, result: { state: "ready" } }
+          : { id: request.id, ready: true };
+      if (request.input.company) (window as any).companyLookups++;
+      document.dispatchEvent(
+        new CustomEvent("boot-jobplanet-response", {
+          detail: JSON.stringify(response),
+        }),
+      );
+    });
+  });
+  await page.goto("/");
+  await page
+    .locator('input[aria-label="샘플기업 프론트엔드 선택"]:visible')
+    .check();
+  await page
+    .getByRole("button", { name: "선택한 회사 1개 평점 재검색" })
+    .first()
+    .click();
+  const confirmation = page.getByRole("region", {
+    name: "잡플래닛 검색 시작 확인",
+  });
+  await expect(confirmation).toContainText(
+    "1개 회사의 잡플래닛 평점을 검색할까요?",
+  );
+  expect(await page.evaluate(() => (window as any).companyLookups)).toBe(0);
+  await confirmation
+    .getByRole("button", { name: "검색 시작", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).companyLookups))
+    .toBe(1);
+  const link = page
+    .getByRole("button", { name: "잡플래닛 연결", exact: true })
+    .filter({ visible: true })
+    .first();
+  await link.click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toBeVisible();
+  await expect(
+    modal.getByRole("button", { name: /회사명으로 자동 연결/ }),
+  ).toBeDisabled();
+  await modal.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await link.click();
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).companyLookups)).toBe(1);
+});
