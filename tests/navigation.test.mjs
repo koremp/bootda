@@ -103,3 +103,44 @@ test('watchdog resumes a complete tab when its load event was missed',async()=>{
  assert.equal(t.state.navigationJob.visited.length,0);
  t.listeners.alarm({name:'navigationWatchdog'});await settle();assert.equal(t.state.navigationJob.visited.length,1);assert.equal(t.moves.length,2);
 });
+
+
+test('web app collection validates platform and account before opening a tab',async()=>{
+ const t=setup();
+ const sender={id:'test',tab:{id:9,url:'http://localhost:3000/'}};
+ const send=message=>new Promise(resolve=>t.listeners.message(message,sender,resolve));
+ let created=0;
+ t.chrome.tabs.query=async()=>[sender.tab];
+ t.chrome.tabs.create=async()=>{created++;return {id:1};};
+ t.chrome.scripting.executeScript=async()=>[{result:{userId:'account'}}];
+ assert.match((await send({type:'startApplicationCollection',platform:'evil',userId:'account'})).error,/플랫폼/);
+ assert.match((await send({type:'startApplicationCollection',platform:'wanted',userId:'other'})).error,/계정/);
+ assert.equal(created,0);
+ assert.equal((await send({type:'startApplicationCollection',platform:'wanted',userId:'account',requestId:'request'})).ok,true);
+ assert.equal(created,1);
+ assert.match(t.moves[0],/^https:\/\/www.wanted.co.kr\/status\/applications\/applied/);
+ assert.equal(t.state.navigationJob.webapp.requestId,'request');
+ assert.match((await send({type:'applicationCollectionStatus',userId:'other',requestId:'request'})).error,/계정/);
+ assert.match((await send({type:'applicationCollectionStatus',userId:'account',requestId:'old'})).error,/계정/);
+ const otherTab=await new Promise(resolve=>t.listeners.message({type:'applicationCollectionStatus',userId:'account',requestId:'request'},{...sender,tab:{...sender.tab,id:10}},resolve));
+ assert.match(otherTab.error,/계정/);
+ assert.equal((await send({type:'applicationCollectionStatus',userId:'account',requestId:'request'})).status,'running');
+ assert.equal((await send({type:'stopApplicationCollection',userId:'account',requestId:'request'})).status,'stopped');
+ assert.deepEqual(t.state.navigationJob.records,[]);
+});
+
+test('collection status and stop respond while the navigation queue is busy',async()=>{
+ const t=setup();
+ const sender={id:'test',tab:{id:9,url:'http://localhost:3000/'}};
+ let release;
+ t.chrome.scripting.executeScript=request=>request.files?Promise.resolve([]):new Promise(resolve=>{release=resolve;});
+ const navigating=t.send({type:'startNavigation',tabId:1});
+ await settle();
+ t.state.navigationJob.webapp={origin:'http://localhost:3000',tabId:9,userId:'account',requestId:'request'};
+ const send=type=>new Promise(resolve=>t.listeners.message({type,userId:'account',requestId:'request'},sender,resolve));
+ assert.equal((await send('applicationCollectionStatus')).status,'running');
+ assert.equal((await send('stopApplicationCollection')).status,'stopped');
+ release([]);
+ await navigating;
+ assert.equal(t.state.navigationJob.status,'stopped');
+});
