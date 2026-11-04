@@ -5,10 +5,10 @@ import Ledger from "./ledger";
 import AccountControls from "./account-controls";
 
 export default async function Page({ board = false }: { board?: boolean }) {
-  if (!supabaseConfig()) redirect("/login");
+  if (!supabaseConfig()) redirect(board ? "/login" : "/intro");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) redirect("/login");
+  if (error || !data.user) redirect(board ? "/login" : "/intro");
   return (
     <>
       <AccountControls
