@@ -10,7 +10,7 @@ try {
  for(let i=0;i<40;i++){try{const r=await fetch(base+'/login');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
  assert.ok(ready,'production server must start');
  const board=await fetch(base+'/kanban',{redirect:'manual'});assert.equal(board.status,307);
- const protectedPage=await fetch(base,{redirect:'manual'});assert.equal(protectedPage.status,307);assert.equal(new URL(protectedPage.headers.get('location'),base).pathname,'/login');
+ const protectedPage=await fetch(base,{redirect:'manual'});assert.equal(protectedPage.status,307);assert.equal(new URL(protectedPage.headers.get('location'),base).pathname,'/intro');
  const login=await fetch(base+'/login');const html=await login.text();for(const text of ['Google로 계속하기','이메일','비밀번호'])assert.ok(html.includes(text));
  assert.ok(!html.includes('Kakao로 계속하기'));assert.ok(!html.includes('카카오로 계속하기'));
  assert.ok(html.includes('Chrome 확장과 지원 기록을 동기화하려면'));
