@@ -787,7 +787,7 @@ export default function Ledger({
     else setTab(companies ? "companies" : "records");
   }
   return (
-    <main className="mx-auto max-w-[1480px] px-5 py-9 md:px-10 md:py-12">
+    <main className="workspace-width career-workspace mx-auto max-w-[1480px] px-4 py-6 sm:px-5 md:px-10 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="eyebrow">MY CAREER WORKSPACE</p>
@@ -808,7 +808,7 @@ export default function Ledger({
       </header>
       <section
         aria-label="지원 현황"
-        className="my-8 grid grid-cols-2 gap-3 lg:grid-cols-5"
+        className="my-6 grid grid-cols-2 gap-2 sm:my-8 sm:gap-3 lg:grid-cols-5"
       >
         {[
           {
@@ -865,8 +865,9 @@ export default function Ledger({
                 : board || tab === "records")
             }
             className={cn(
-              "rounded-xl bg-card text-card-foreground gap-0 border p-5 text-left shadow-none transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/50",
-              i === 4 && "border-[#dde6d5] bg-[#edf2e7]",
+              "rounded-xl bg-card text-card-foreground gap-0 border p-4 sm:p-5 text-left shadow-none transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/50",
+              i === 4 &&
+                "col-span-2 sm:col-span-1 border-[#dde6d5] bg-[#edf2e7]",
             )}
           >
             <div className="mb-5 flex items-center justify-between">
@@ -888,7 +889,10 @@ export default function Ledger({
         ))}
       </section>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b">
-        <nav aria-label="보기 방식" className="flex gap-5 text-xs">
+        <nav
+          aria-label="보기 방식"
+          className="flex w-full justify-between gap-3 text-xs sm:w-auto sm:justify-start sm:gap-5"
+        >
           <Link
             className={cn(
               "flex items-center gap-2 border-b-2 pb-4",
@@ -1474,7 +1478,7 @@ export default function Ledger({
               카드를 다른 열로 끌어놓거나, 카드의 상태 선택 메뉴를 이용하세요.
               변경은 계정에 저장됩니다.
             </p>
-            <div className="grid auto-cols-[270px] grid-flow-col gap-4 overflow-x-auto pb-5">
+            <div className="grid auto-cols-[min(85vw,300px)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain pb-5 sm:auto-cols-[270px] sm:gap-4">
               {columns.map((stage) => (
                 <section
                   key={stage}
@@ -1730,7 +1734,7 @@ export default function Ledger({
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border bg-white">
-            <Table>
+            <Table className="application-table">
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableHead className="w-10 pl-4">
@@ -1773,7 +1777,7 @@ export default function Ledger({
                     info = g ? companyInfo(g.rows) : undefined;
                   return (
                     <TableRow key={key(r)}>
-                      <TableCell className="pl-4">
+                      <TableCell data-label="선택" className="pl-4">
                         <input
                           type="checkbox"
                           aria-label={`${r.company} ${r.position} 선택`}
@@ -1787,7 +1791,10 @@ export default function Ledger({
                           }
                         />
                       </TableCell>
-                      <TableCell className="min-w-56 py-4">
+                      <TableCell
+                        data-label="회사 / 직무"
+                        className="min-w-56 py-4"
+                      >
                         <div className="flex items-center gap-3">
                           <CompanyLogo
                             rows={g?.rows || [r]}
@@ -1831,10 +1838,13 @@ export default function Ledger({
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs tabular-nums text-muted-foreground">
+                      <TableCell
+                        data-label="지원일"
+                        className="text-xs tabular-nums text-muted-foreground"
+                      >
                         {r.appliedAt || "–"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="지원 상태">
                         <select
                           aria-label={`${r.company} 지원 상태`}
                           className={cn(
@@ -1854,7 +1864,7 @@ export default function Ledger({
                           ))}
                         </select>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="잡플래닛 별점">
                         <button
                           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"
                           onContextMenu={(event) =>
@@ -1870,7 +1880,7 @@ export default function Ledger({
                               : "잡플래닛 연결"}
                         </button>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="주관적 별점">
                         <PersonalRatingSelect
                           company={r.company}
                           value={info?.personalRating}
@@ -1880,7 +1890,7 @@ export default function Ledger({
                           }
                         />
                       </TableCell>
-                      <TableCell className="max-w-52">
+                      <TableCell data-label="메모 / 이력" className="max-w-52">
                         <Input
                           aria-label={`${r.company} notes`}
                           title={r.notes || undefined}
@@ -1918,7 +1928,7 @@ export default function Ledger({
                           </details>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="관리">
                         <div className="flex">
                           <Button
                             variant="ghost"

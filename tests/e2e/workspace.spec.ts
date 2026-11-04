@@ -647,3 +647,66 @@ test("confirmed company search saves selected metadata and retains it after relo
     page.getByRole("button", { name: "4.1/20개", exact: true }),
   ).toHaveCount(2);
 });
+
+test("mobile layouts fit the viewport and keep records editable", async ({
+  page,
+}, testInfo) => {
+  for (const width of [320, 375, 412]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await expect(
+      page.getByRole("button", { name: "샘플기업 편집", exact: true }).first(),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await expect(page.locator(".application-table tbody tr").first()).toHaveCSS(
+      "display",
+      "grid",
+    );
+    expect(
+      await page.locator(".application-table tbody td").evaluateAll((cells) =>
+        cells.every((cell) => cell.scrollWidth <= cell.clientWidth + 1),
+      ),
+    ).toBe(true);
+    const search = page.getByRole("textbox", { name: "검색", exact: true });
+    await search.fill("백엔드");
+    await expect(
+      page.getByRole("button", { name: "샘플기업 편집", exact: true }),
+    ).toHaveCount(1);
+    await search.fill("");
+    await expect(
+      page.getByRole("button", { name: "샘플기업 편집", exact: true }),
+    ).toHaveCount(2);
+    await page.screenshot({
+      path: testInfo.outputPath(`mobile-${width}.png`),
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "샘플기업 편집", exact: true })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(bounds!.height).toBeLessThanOrEqual(844);
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: testInfo.outputPath(`mobile-dialog-${width}.png`),
+    });
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await page.goto("/kanban");
+    await expect(page.locator("article").first()).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: testInfo.outputPath(`mobile-board-${width}.png`),
+      fullPage: true,
+    });
+  }
+});
