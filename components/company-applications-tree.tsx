@@ -1,22 +1,13 @@
 import { ChevronRight, CalendarDays, ExternalLink } from "lucide-react";
 import { groupApplicationDates } from "@/lib/career.mjs";
 import { key, type Row } from "@/shared/core.mjs";
+import { sourceLabel } from "@/lib/application-sources";
 export function CompanyApplicationsTree({ rows }: { rows: Row[] }) {
   const dates = groupApplicationDates(rows);
   const platforms = Array.from(new Set(rows.map((row) => row.source)))
     .map((source) => ({
       source,
-      label:
-        (
-          {
-            saramin: "사람인",
-            jobkorea: "잡코리아",
-            wanted: "원티드",
-            manual: "직접 추가",
-          } as Record<string, string>
-        )[source] ||
-        source ||
-        "플랫폼 미입력",
+      label: sourceLabel(source),
       rows: rows.filter((row) => row.source === source),
     }))
     .sort((a, b) => a.label.localeCompare(b.label, "ko"));

@@ -66,6 +66,7 @@ import DeleteRecordsDialog from "./delete-records-dialog";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
 import { parseLedgerFilters } from "@/lib/ledger-filters";
+import { applicationSources, sourceLabel } from "@/lib/application-sources";
 const labels: Record<string, string> = {
   source: "출처",
   applicationId: "지원 ID",
@@ -155,7 +156,26 @@ function RecordEditor({
               )}
             >
               {labels[f]}
-              {f === "status" ? (
+              {f === "source" ? (
+                <select
+                  className="native-select"
+                  value={draft.source}
+                  onChange={(e) =>
+                    setDraft({ ...draft, source: e.target.value })
+                  }
+                >
+                  {!Object.hasOwn(applicationSources, draft.source) && (
+                    <option value={draft.source}>
+                      {sourceLabel(draft.source)}
+                    </option>
+                  )}
+                  {Object.entries(applicationSources).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : f === "status" ? (
                 <select
                   className="native-select"
                   value={draft.status}
@@ -813,7 +833,16 @@ export default function Ledger({
         >
           {autoLinks.loading && <Loader2 className="size-3.5 animate-spin" />}
           <span className="flex-1">{autoLinks.status}</span>
-          {autoLinks.paused && <a className="text-primary underline" href="https://github.com/koremp/boot-da-good-job/releases" target="_blank" rel="noopener noreferrer">확장 설치·업데이트</a>}
+          {autoLinks.paused && (
+            <a
+              className="text-primary underline"
+              href="https://github.com/koremp/boot-da-good-job/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              확장 설치·업데이트
+            </a>
+          )}
           {autoLinks.paused ? (
             <Button variant="ghost" size="xs" onClick={autoLinks.retry}>
               잡플래닛 평점 검색
@@ -1469,7 +1498,7 @@ export default function Ledger({
                               {r.position}
                             </p>
                             <span className="mt-1 inline-block text-[9px] text-muted-foreground/70">
-                              {r.source === "manual" ? "직접 추가" : r.source}{" "}
+                              {sourceLabel(r.source)}{" "}
                               {r.url && (
                                 <a
                                   href={r.url}
@@ -1533,7 +1562,9 @@ export default function Ledger({
                           className="h-8 min-w-36 truncate border-transparent px-2 text-xs shadow-none hover:border-input"
                           placeholder="메모 남기기…"
                           onBlur={(e) => {
-                            if (e.target.value !== r.notes.replace(/[\r\n]/g, ""))
+                            if (
+                              e.target.value !== r.notes.replace(/[\r\n]/g, "")
+                            )
                               void update(i, { notes: e.target.value });
                           }}
                           onKeyDown={(e) => {

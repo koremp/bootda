@@ -478,3 +478,14 @@ it("edits and saves multiline notes from the management dialog", async () => {
   await waitFor(() => expect(mock.save).toHaveBeenCalled());
   expect(mock.save.mock.calls[0][0][0].notes).toBe("면접 준비\n질문 목록");
 });
+
+
+it.each(["email", "company"])("saves the %s application source", async (source) => {
+  render(<Ledger userId="test" />);
+  fireEvent.click(screen.getByLabelText("가회사 편집"));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("출처"), { target: { value: source } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "기록 저장" }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalled());
+  expect(mock.save.mock.calls[0][0][0].source).toBe(source);
+});
