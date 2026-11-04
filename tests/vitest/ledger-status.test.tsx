@@ -93,6 +93,74 @@ beforeEach(() => {
   mock.error = "";
 });
 
+it("keeps the company summary unfiltered after navigation and account filter loading", async () => {
+  window.history.replaceState({}, "", "/?view=companies&summary=all");
+  localStorage.setItem(
+    "job-ledger.filters.v1.test",
+    JSON.stringify({ filter: "합격", query: "없는 회사" }),
+  );
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({
+      userId: "test",
+      filters: { query: "없는 회사", filter: "합격", dateFrom: "", dateTo: "" },
+    }),
+  );
+  try {
+    render(
+      <React.StrictMode>
+        <Ledger userId="test" />
+      </React.StrictMode>,
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.getByLabelText("검색")).toHaveValue("");
+    expect(screen.getByLabelText("상태 필터")).toHaveValue("");
+    expect(
+      screen.getByRole("button", { name: "지원한 회사 보기" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText("검색 결과 총 3건 · 지원 기록 3건"),
+    ).toBeInTheDocument();
+  } finally {
+    window.history.replaceState({}, "", "/");
+  }
+});
+
+it("opens summary filters and returns to all records or company view", () => {
+  const original = mock.rows;
+  mock.rows = original.map((row, index) => ({
+    ...row,
+    status:
+      index === 0
+        ? "서류 불합격"
+        : index === 1
+          ? "1차 면접 불합격"
+          : "면접예정",
+  }));
+  try {
+    render(<Ledger userId="test" />);
+    fireEvent.change(screen.getByLabelText("상태 필터"), {
+      target: { value: "면접예정" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "불합격 보기" }));
+    expect(screen.getByLabelText("상태 필터")).toHaveValue("불합격 전체");
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(
+      screen.queryByRole("button", { name: "다회사 편집" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "전체 지원 보기" }));
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "지원한 회사 보기" }));
+    expect(
+      screen.getByRole("button", { name: "지원한 회사 보기" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "전체 지원 보기" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    mock.rows = original;
+  }
+});
+
 it("filters repeated companies using all records and resets the condition", async () => {
   mock.rows.push({
     ...mock.rows[0],
