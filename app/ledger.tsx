@@ -1307,6 +1307,16 @@ export default function Ledger({
               <ArrowDownToLine className="size-3.5" />
               CSV 내보내기
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs text-muted-foreground hover:text-destructive"
+              disabled={!rows.length}
+              onClick={() => void remove(rows.map(key))}
+            >
+              <Trash2 className="size-3.5" />
+              전체 기록 삭제
+            </Button>
           </div>
         </div>
         {!!changes.length && (
@@ -2034,16 +2044,6 @@ export default function Ledger({
             회사명 표기를 정리해 같은 회사를 묶습니다. 법인이 다른 경우 회사명을
             구분해서 기록해주세요.
           </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-[10px] text-muted-foreground hover:text-destructive"
-            disabled={!rows.length}
-            onClick={() => void remove(rows.map(key))}
-          >
-            <Trash2 className="size-3" />
-            전체 기록 삭제
-          </Button>
         </footer>
       </fieldset>
       {companyMenu && (
