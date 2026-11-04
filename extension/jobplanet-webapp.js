@@ -1,4 +1,15 @@
 const pendingJobplanetRequests = new Set();
+document.addEventListener("boot-applications-request", async (event) => {
+  let request;
+  try { request = JSON.parse(event.detail); } catch { return; }
+  if (typeof request?.id !== "string" || !["startApplicationCollection", "applicationCollectionStatus", "stopApplicationCollection"].includes(request.input?.type)) return;
+  let response;
+  try { response = await chrome.runtime.sendMessage(request.input); }
+  catch (error) { response = { error: error.message || String(error) }; }
+  document.dispatchEvent(new CustomEvent("boot-applications-response", {
+    detail: JSON.stringify({ id: request.id, response: response || { error: "확장을 업데이트하고 새로고침해주세요." } }),
+  }));
+});
 chrome.runtime.onMessage?.addListener((message, sender, respond) => {
   if (
     sender.id !== chrome.runtime.id ||

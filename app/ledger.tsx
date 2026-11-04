@@ -68,6 +68,7 @@ import { useCompanyLinks } from "./use-company-links";
 import DeleteRecordsDialog from "./delete-records-dialog";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
+import { ApplicationCollection } from "@/components/application-collection";
 import { CompanyLogo } from "@/components/company-logo";
 import { PersonalRatingSelect } from "@/components/personal-rating-select";
 import { parseLedgerFilters, validFilterDate } from "@/lib/ledger-filters";
@@ -806,6 +807,21 @@ export default function Ledger({
           지원 기록 추가
         </Button>
       </header>
+      <ApplicationCollection
+        key={userId}
+        userId={userId}
+        disabled={!ready || saving}
+        onCollected={(records) => {
+          const collected = preview(rows, records);
+          setChanges(collected);
+          setSelected(
+            collected
+              .filter((change) => ["new", "changed"].includes(change.kind))
+              .map((change) => change.id),
+          );
+          setError("");
+        }}
+      />
       <section
         aria-label="지원 현황"
         className="my-8 grid grid-cols-2 gap-3 lg:grid-cols-5"

@@ -62,11 +62,17 @@ async function collect(tabId){
  const next=pending.shift();
  if(next&&visited.length>=100)throw Error('100페이지 제한입니다. 조회 기간을 나눠주세요.');
  const updated={...job,detailProgress:null,records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':'done',updatedAt:Date.now()};
+ const {navigationJob:latestJob}=await chrome.storage.session.get(jobKey);
+ if(latestJob?.status!=='running'||latestJob.tabId!==tabId)return;
  await save(updated);
  if(next)await chrome.tabs.update(tabId,{url:next});
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(sender.id!==chrome.runtime.id)return;
+ if(['startApplicationCollection','applicationCollectionStatus','stopApplicationCollection'].includes(message.type)){
+  const work=()=>handleApplicationCollection(message,sender);
+  (message.type==='startApplicationCollection'?serial(work):work()).then(respond,error=>respond({error:error.message||String(error)}));return true;
+ }
  if(message.type==='jobplanetBridgePing'){
   const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,version:chrome.runtime.getManifest().version}:{error:'허용되지 않은 페이지입니다.'});return;
  }
@@ -120,6 +126,29 @@ chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial
 // Auth tokens stay in app cookies. New connections use host-permitted requests;
 // legacy connections retain their same-origin web-app tab transport.
 const syncOrigins=['https://boot-da.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
+const applicationPages={wanted:'https://www.wanted.co.kr/status/applications/applied?page=1&offset=0&limit=10',jobkorea:'https://www.jobkorea.co.kr/User/ApplyMng',saramin:'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};
+async function handleApplicationCollection(message,sender){
+ const origin=new URL(sender.tab?.url||'about:blank').origin;
+ if(!syncOrigins.includes(origin)||!Number.isInteger(sender.tab?.id))throw Error('붙다 웹앱에서 시작해주세요.');
+ const {navigationJob:job}=await chrome.storage.session.get(jobKey);
+ if(message.type==='startApplicationCollection'){
+  if(!Object.hasOwn(applicationPages,message.platform))throw Error('지원하지 않는 플랫폼입니다.');
+  if(job?.status==='running')throw Error('이미 수집 중입니다. 기존 수집을 완료하거나 확장에서 중지해주세요.');
+  const account=await appRequest({origin},'/api/account');
+  if(!account.userId||account.userId!==message.userId)throw Error('로그인 계정이 변경되었습니다. 새로고침해주세요.');
+  const tab=await chrome.tabs.create({url:'about:blank',active:true});
+  const url=applicationPages[message.platform];
+  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId}});
+  await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
+  try{await chrome.tabs.update(tab.id,{url});}catch(error){await fail(error);throw error;}
+  return {ok:true};
+ }
+ if(!job?.webapp||job.webapp.origin!==origin||job.webapp.tabId!==sender.tab.id||job.webapp.userId!==message.userId||job.webapp.requestId!==message.requestId)throw Error('현재 계정에서 시작한 수집을 찾지 못했습니다. 다시 시작해주세요.');
+ if(message.type==='stopApplicationCollection'&&job.status==='running'){
+  await save({...job,status:'stopped',records:[],detailProgress:null});return {ok:true,status:'stopped'};
+ }
+ return {ok:true,status:job.status,pages:job.visited.length,count:job.records.length,records:job.status==='done'?job.records:undefined,error:job.error};
+}
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
 async function appRequest(connection,path,body){
