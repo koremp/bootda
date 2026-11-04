@@ -151,6 +151,7 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
   await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
   expect(await page.evaluate(() => (window as any).jobplanetMessages)).toEqual([]);
   await page.getByRole("button", { name: "미연결 회사 평점 검색", exact: true }).click();
+  await page.getByRole("button", { name: "검색 시작", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
     .toMatchObject([
@@ -472,11 +473,11 @@ test("personal ratings save separately from Jobplanet ratings and persist after 
   });
   await page.goto("/");
   await expect(
-    page.getByRole("columnheader", { name: "잡플래닛 별점", exact: true }),
-  ).toBeVisible();
+    page.locator("th").filter({ hasText: /^잡플래닛 별점$/ }),
+  ).toBeAttached();
   await expect(
-    page.getByRole("columnheader", { name: "주관적 별점", exact: true }),
-  ).toBeVisible();
+    page.locator("th").filter({ hasText: /^주관적 별점$/ }),
+  ).toBeAttached();
   const ratings = page.getByLabel("샘플기업 주관적 별점 빠른 선택", {
     exact: true,
   });

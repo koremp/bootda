@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
       contentType: "text/html; charset=utf-8",
       body: route.request().url().includes("/companies/123")
         ? "<title>샘플기업 4.2 리뷰평점</title><h1>샘플기업(주)</h1>"
-        : '<main><a href="/companies/999"><h4>추천기업</h4></a><a href="/companies/123"><h4>샘플기업(주)</h4><span>4.2</span><button>팔로우</button></a></main>',
+        : '<main><a href="/companies/999"><h4>추천기업</h4></a><a href="/companies/123"><h4>샘플기업(주)</h4><div><i class="jp-star-solid"></i></div><span>4.2</span><button>팔로우</button></a></main>',
     }),
   );
 });
