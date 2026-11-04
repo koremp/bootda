@@ -14,6 +14,7 @@ import {
 } from "../shared/core.mjs";
 import {
   stages,
+  statusOptions,
   stageFor,
   groupCompanies,
   companyKey,
@@ -22,6 +23,7 @@ import {
 import { parseCSV } from "../shared/core.mjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -63,6 +65,7 @@ import { useCompanyLinks } from "./use-company-links";
 import DeleteRecordsDialog from "./delete-records-dialog";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
+import { parseLedgerFilters } from "@/lib/ledger-filters";
 const labels: Record<string, string> = {
   source: "출처",
   applicationId: "지원 ID",
@@ -152,13 +155,41 @@ function RecordEditor({
               )}
             >
               {labels[f]}
-              <Input
-                type={f === "appliedAt" ? "date" : f === "url" ? "url" : "text"}
-                required={f === "company" || f === "position"}
-                maxLength={2000}
-                value={String(draft[f] ?? "")}
-                onChange={(e) => setDraft({ ...draft, [f]: e.target.value })}
-              />
+              {f === "status" ? (
+                <select
+                  className="native-select"
+                  value={draft.status}
+                  onChange={(e) =>
+                    setDraft({ ...draft, status: e.target.value })
+                  }
+                >
+                  {!statusOptions.includes(draft.status) && (
+                    <option>{draft.status}</option>
+                  )}
+                  {statusOptions.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              ) : f === "notes" ? (
+                <Textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={draft.notes}
+                  onChange={(e) =>
+                    setDraft({ ...draft, notes: e.target.value })
+                  }
+                />
+              ) : (
+                <Input
+                  type={
+                    f === "appliedAt" ? "date" : f === "url" ? "url" : "text"
+                  }
+                  required={f === "company" || f === "position"}
+                  maxLength={2000}
+                  value={String(draft[f] ?? "")}
+                  onChange={(e) => setDraft({ ...draft, [f]: e.target.value })}
+                />
+              )}
             </label>
           ))}
         </fieldset>
@@ -237,7 +268,24 @@ export default function Ledger({
       document.removeEventListener("keydown", key);
     };
   }, [companyMenu]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [searchInput, setSearchInput] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [repeatedOnly, setRepeatedOnly] = useState(false);
+  const [filtersOwner, setFiltersOwner] = useState<string | null>(null);
+  const [filterStorageError, setFilterStorageError] = useState(false);
+  const [accountFilterMessage, setAccountFilterMessage] = useState("");
+  const [accountFilterSaving, setAccountFilterSaving] = useState(false);
+  const filterEdits = useRef(0);
+  const filterSession = useRef(0);
+  function editFilters() {
+    filterEdits.current++;
+    setAccountFilterMessage(
+      "변경한 조건을 다른 기기에도 적용하려면 계정에 저장해주세요.",
+    );
+  }
   const searchUpdate = useRef(
     debounce((value: string) => setQuery(value), 300),
   );
@@ -264,6 +312,143 @@ export default function Ledger({
     )
       setTab("companies");
   }, [board]);
+  useEffect(() => {
+    setPage(1);
+  }, [query, filter, dateFrom, dateTo, repeatedOnly, sort, tab, pageSize]);
+  useEffect(() => {
+    searchUpdate.current.cancel();
+    const session = ++filterSession.current;
+    filterEdits.current = 0;
+    setAccountFilterSaving(false);
+    setAccountFilterMessage("계정에 저장된 필터를 불러오는 중…");
+    let saved: Record<string, unknown> = {};
+    try {
+      const value = JSON.parse(
+        localStorage.getItem(`job-ledger.filters.v1.${userId}`) || "{}",
+      );
+      if (value && typeof value === "object" && !Array.isArray(value))
+        saved = value;
+      setFilterStorageError(false);
+    } catch {
+      setFilterStorageError(true);
+    }
+    const text = (name: string) =>
+      typeof saved[name] === "string" ? (saved[name] as string) : "";
+    const date = (name: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(text(name)) ? text(name) : "";
+    setSearchInput(text("query"));
+    setQuery(text("query"));
+    setFilter(text("filter"));
+    setDateFrom(date("dateFrom"));
+    setDateTo(date("dateTo"));
+    setRepeatedOnly(saved.repeatedOnly === true);
+    setFiltersOwner(userId);
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/ledger-filters", {
+          cache: "no-store",
+        });
+        const body = await response.json();
+        if (!response.ok) throw Error(body.error || "계정 필터 조회 실패");
+        if (body.userId !== userId)
+          throw Error("로그인 계정이 변경되었습니다.");
+        if (!active || session !== filterSession.current || filterEdits.current)
+          return;
+        if (body.filters) {
+          const saved = parseLedgerFilters(body.filters);
+          searchUpdate.current.cancel();
+          setSearchInput(saved.query);
+          setQuery(saved.query);
+          setFilter(saved.filter);
+          setDateFrom(saved.dateFrom);
+          setDateTo(saved.dateTo);
+          setRepeatedOnly(saved.repeatedOnly === true);
+          setAccountFilterMessage("계정에 저장된 필터를 적용했습니다.");
+        } else
+          setAccountFilterMessage(
+            "현재 조건을 계정에 저장하면 다른 기기에서도 사용할 수 있습니다.",
+          );
+      } catch {
+        if (active && !filterEdits.current)
+          setAccountFilterMessage(
+            "계정 필터를 불러오지 못했습니다. 새로고침하여 다시 시도해주세요.",
+          );
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  async function saveAccountFilters() {
+    if (accountFilterSaving) return;
+    const session = filterSession.current;
+    const edits = filterEdits.current;
+    setAccountFilterSaving(true);
+    setAccountFilterMessage("계정에 필터 저장 중…");
+    // Prevent an outstanding account read from replacing the selected conditions.
+    filterEdits.current++;
+    try {
+      const filters = parseLedgerFilters({
+        query: searchInput,
+        filter,
+        dateFrom,
+        dateTo,
+        ...(repeatedOnly ? { repeatedOnly: true } : {}),
+      });
+      const response = await fetch("/api/ledger-filters", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Boot-Da": "1",
+        },
+        body: JSON.stringify({ expectedUserId: userId, filters }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw Error(body.error || "계정 필터 저장 실패");
+      if (body.userId !== userId) throw Error("로그인 계정이 변경되었습니다.");
+      if (
+        session === filterSession.current &&
+        filterEdits.current === edits + 1
+      )
+        setAccountFilterMessage(
+          "계정에 필터를 저장했습니다. 다른 기기에서 접속하면 적용됩니다.",
+        );
+    } catch (error) {
+      if (session === filterSession.current)
+        setAccountFilterMessage(
+          error instanceof Error ? error.message : "계정 필터 저장 실패",
+        );
+    } finally {
+      if (session === filterSession.current) setAccountFilterSaving(false);
+    }
+  }
+  useEffect(() => {
+    if (filtersOwner !== userId) return;
+    try {
+      localStorage.setItem(
+        `job-ledger.filters.v1.${userId}`,
+        JSON.stringify({
+          query: searchInput,
+          filter,
+          dateFrom,
+          dateTo,
+          ...(repeatedOnly ? { repeatedOnly: true } : {}),
+        }),
+      );
+      setFilterStorageError(false);
+    } catch {
+      setFilterStorageError(true);
+    }
+  }, [
+    userId,
+    filtersOwner,
+    searchInput,
+    filter,
+    dateFrom,
+    dateTo,
+    repeatedOnly,
+  ]);
   const refreshLatest = useRef(refresh);
   refreshLatest.current = refresh;
   const throttledRefresh = useRef(
@@ -276,7 +461,14 @@ export default function Ledger({
     .map((r, i) => ({ r, i }))
     .filter(
       ({ r }) =>
-        (!filter || r.status === filter) &&
+        (!repeatedOnly ||
+          (companyGroups.get(companyKey(r.company))?.rows.length || 0) > 1) &&
+        (!filter ||
+          r.status === filter ||
+          (filter === "면접 진행 전체" && stageFor(r.status) === "면접예정") ||
+          (filter === "불합격 전체" && stageFor(r.status) === "불합격")) &&
+        (!dateFrom || (!!r.appliedAt && r.appliedAt >= dateFrom)) &&
+        (!dateTo || (!!r.appliedAt && r.appliedAt <= dateTo)) &&
         [r.company, r.position, r.notes]
           .join(" ")
           .toLowerCase()
@@ -351,6 +543,16 @@ export default function Ledger({
     });
     if (statusSort === "desc") columns.reverse();
   }
+  const visibleCompanies = groupCompanies(visible.map(({ r }) => r));
+  const totalItems =
+    !board && tab === "companies" ? visibleCompanies.length : visible.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageRows = visible.slice(pageStart, pageStart + pageSize);
+  useEffect(() => {
+    setPage((current) => Math.min(current, totalPages));
+  }, [totalPages]);
   const checkedIds = new Set(checked);
   const selectedCount = rows.filter((r) => checkedIds.has(key(r))).length;
   async function updateSelectedStatus() {
@@ -466,7 +668,7 @@ export default function Ledger({
       </header>
       <section
         aria-label="지원 현황"
-        className="my-8 grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="my-8 grid grid-cols-2 gap-3 lg:grid-cols-5"
       >
         {[
           {
@@ -485,10 +687,17 @@ export default function Ledger({
           },
           {
             label: "면접 진행",
-            value: rows.filter((r) => r.status.includes("면접")).length,
+            value: rows.filter((r) => stageFor(r.status) === "면접예정").length,
             unit: "건",
             icon: MessagesSquare,
-            hint: "다음 만남을 준비해요",
+            hint: "예정된 면접과 면접 후 결과 대기",
+          },
+          {
+            label: "불합격",
+            value: rows.filter((r) => stageFor(r.status) === "불합격").length,
+            unit: "건",
+            icon: X,
+            hint: "서류 · 면접 단계별 결과를 확인해요",
           },
           {
             label: "최종 합격",
@@ -502,7 +711,7 @@ export default function Ledger({
             key={stat.label}
             className={cn(
               "gap-0 border p-5 shadow-none",
-              i === 3 && "border-[#dde6d5] bg-[#edf2e7]",
+              i === 4 && "border-[#dde6d5] bg-[#edf2e7]",
             )}
           >
             <div className="mb-5 flex items-center justify-between">
@@ -632,6 +841,7 @@ export default function Ledger({
                 placeholder="회사, 직무, 메모 검색"
                 value={searchInput}
                 onChange={(e) => {
+                  editFilters();
                   setSearchInput(e.target.value);
                   searchUpdate.current(e.target.value);
                 }}
@@ -641,13 +851,107 @@ export default function Ledger({
               aria-label="상태 필터"
               className="native-select"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => {
+                editFilters();
+                setFilter(e.target.value);
+              }}
             >
               <option value="">모든 상태</option>
+              <option>면접 진행 전체</option>
+              <option>불합격 전체</option>
               {Array.from(new Set(rows.map((r) => r.status))).map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-xs">
+              <input
+                type="checkbox"
+                checked={repeatedOnly}
+                onChange={(e) => {
+                  editFilters();
+                  setRepeatedOnly(e.target.checked);
+                }}
+              />
+              여러 번 지원한 회사만
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              지원일 시작
+              <Input
+                type="date"
+                aria-label="지원일 시작"
+                className="w-40 bg-white"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={(e) => {
+                  editFilters();
+                  setDateFrom(e.target.value);
+                }}
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              지원일 종료
+              <Input
+                type="date"
+                aria-label="지원일 종료"
+                className="w-40 bg-white"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={(e) => {
+                  editFilters();
+                  setDateTo(e.target.value);
+                }}
+              />
+            </label>
+            <Button
+              variant="outline"
+              onClick={() => {
+                editFilters();
+                searchUpdate.current.cancel();
+                setSearchInput("");
+                setQuery("");
+                setFilter("");
+                setDateFrom("");
+                setDateTo("");
+                setRepeatedOnly(false);
+              }}
+            >
+              필터 초기화
+            </Button>
+            <Button
+              variant="outline"
+              disabled={
+                accountFilterSaving ||
+                !!(dateFrom && dateTo && dateFrom > dateTo)
+              }
+              onClick={() => void saveAccountFilters()}
+            >
+              {accountFilterSaving ? "필터 저장 중…" : "계정에 필터 저장"}
+            </Button>
+            <p
+              role="status"
+              className="flex items-center text-xs text-muted-foreground"
+            >
+              {accountFilterMessage}
+            </p>
+            <p
+              role="status"
+              className="flex items-center text-xs text-muted-foreground"
+            >
+              검색 결과 총 {totalItems}건
+              {!board && tab === "companies"
+                ? ` · 지원 기록 ${visible.length}건`
+                : ""}
+            </p>
+            <p className="flex items-center text-xs text-muted-foreground">
+              {filterStorageError
+                ? "필터를 저장하지 못했습니다. 브라우저 저장 설정을 확인해주세요."
+                : "검색 조건은 이 브라우저에 자동 저장됩니다."}
+            </p>
+            {dateFrom && dateTo && dateFrom > dateTo && (
+              <p role="alert" className="error text-xs">
+                시작일은 종료일보다 늦을 수 없습니다.
+              </p>
+            )}
             <select
               aria-label="지원 상태 정렬"
               className="native-select"
@@ -783,7 +1087,7 @@ export default function Ledger({
               onChange={(e) => setBulkStatus(e.target.value)}
             >
               <option value="">변경할 상태 선택</option>
-              {stages.map((s) => (
+              {statusOptions.map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
@@ -870,7 +1174,7 @@ export default function Ledger({
                     if (stage === "기타") return;
                     const id = e.dataTransfer.getData("text/plain"),
                       index = rows.findIndex((r) => key(r) === id);
-                    if (index >= 0 && rows[index].status !== stage)
+                    if (index >= 0 && stageFor(rows[index].status) !== stage)
                       void changeStatus(id, stage);
                   }}
                 >
@@ -885,7 +1189,7 @@ export default function Ledger({
                             : "bg-stone-400",
                       )}
                     />
-                    {stage}
+                    {stage === "면접예정" ? "면접 진행" : stage}
                     <span className="ml-auto text-muted-foreground">
                       {
                         visible.filter(({ r }) => stageFor(r.status) === stage)
@@ -976,10 +1280,10 @@ export default function Ledger({
                             void changeStatus(key(r), e.target.value)
                           }
                         >
-                          {!stages.includes(r.status) && (
+                          {!statusOptions.includes(r.status) && (
                             <option>{r.status}</option>
                           )}
-                          {stages.map((s) => (
+                          {statusOptions.map((s) => (
                             <option key={s}>{s}</option>
                           ))}
                         </select>
@@ -998,12 +1302,8 @@ export default function Ledger({
           </>
         ) : tab === "companies" ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {groups
-              .filter(
-                (g) =>
-                  g.name.toLowerCase().includes(query.toLowerCase()) &&
-                  (!filter || g.rows.some((r) => r.status === filter)),
-              )
+            {visibleCompanies
+              .slice(pageStart, pageStart + pageSize)
               .map((g) => {
                 const info = g.rows.find((r) => r.jobplanet)?.jobplanet;
                 return (
@@ -1091,16 +1391,24 @@ export default function Ledger({
                   <TableHead className="w-10 pl-4">
                     <input
                       type="checkbox"
-                      aria-label="현재 검색 결과 전체 선택"
+                      aria-label="현재 페이지 전체 선택"
                       checked={
-                        visible.length > 0 &&
-                        visible.every(({ r }) => checked.includes(key(r)))
+                        pageRows.length > 0 &&
+                        pageRows.every(({ r }) => checked.includes(key(r)))
                       }
                       onChange={(e) =>
                         setChecked(
                           e.target.checked
-                            ? visible.map(({ r }) => key(r))
-                            : [],
+                            ? Array.from(
+                                new Set([
+                                  ...checked,
+                                  ...pageRows.map(({ r }) => key(r)),
+                                ]),
+                              )
+                            : checked.filter(
+                                (id) =>
+                                  !pageRows.some(({ r }) => key(r) === id),
+                              ),
                         )
                       }
                     />
@@ -1114,7 +1422,7 @@ export default function Ledger({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visible.map(({ r, i }) => {
+                {pageRows.map(({ r, i }) => {
                   const g = companyGroups.get(companyKey(r.company)),
                     info = g?.rows.find((x) => x.jobplanet)?.jobplanet;
                   return (
@@ -1191,10 +1499,10 @@ export default function Ledger({
                             void update(i, { status: e.target.value })
                           }
                         >
-                          {!stages.includes(r.status) && (
+                          {!statusOptions.includes(r.status) && (
                             <option>{r.status}</option>
                           )}
-                          {stages.map((s) => (
+                          {statusOptions.map((s) => (
                             <option key={s}>{s}</option>
                           ))}
                         </select>
@@ -1218,16 +1526,24 @@ export default function Ledger({
                       <TableCell className="max-w-52">
                         <Input
                           aria-label={`${r.company} notes`}
+                          title={r.notes || undefined}
                           key={r.notes}
                           defaultValue={r.notes}
-                          className="h-8 min-w-36 border-transparent px-2 text-xs shadow-none hover:border-input"
+                          maxLength={2000}
+                          className="h-8 min-w-36 truncate border-transparent px-2 text-xs shadow-none hover:border-input"
                           placeholder="메모 남기기…"
                           onBlur={(e) => {
-                            if (e.target.value !== r.notes)
+                            if (e.target.value !== r.notes.replace(/[\r\n]/g, ""))
                               void update(i, { notes: e.target.value });
                           }}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") e.currentTarget.blur();
+                            if (
+                              e.key === "Enter" &&
+                              !e.nativeEvent.isComposing
+                            ) {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            }
                           }}
                         />
                         {!!r.history?.length && (
@@ -1281,7 +1597,7 @@ export default function Ledger({
                 </h2>
                 <p className="mx-auto max-w-sm text-xs leading-6 text-muted-foreground">
                   {rows.length
-                    ? "검색어나 상태 필터를 변경해보세요."
+                    ? "검색어나 상태, 지원일 필터를 변경해보세요."
                     : "직접 기록을 추가하거나, CSV·JSON 파일을 가져오세요. Chrome 확장으로 모은 기록도 함께 관리할 수 있어요."}
                 </p>
                 {!rows.length && (
@@ -1296,8 +1612,67 @@ export default function Ledger({
                 )}
               </div>
             )}
-            <div className="border-t px-5 py-3 text-[10px] text-muted-foreground">
-              전체 {rows.length}건 중 {visible.length}건 표시
+          </div>
+        )}
+        {!board && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+            <p aria-live="polite">
+              {tab === "companies" ? "회사" : "기록"} {totalItems}건 중{" "}
+              {totalItems ? pageStart + 1 : 0}–
+              {Math.min(pageStart + pageSize, totalItems)}건 표시
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2">
+                페이지당 표시
+                <select
+                  className="rounded-md border bg-background px-2 py-1.5"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                >
+                  {[20, 50, 100].map((size) => (
+                    <option key={size} value={size}>
+                      {size}개
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <nav aria-label="페이지 이동" className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(1)}
+                >
+                  처음
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  이전
+                </Button>
+                <span className="px-2 tabular-nums" aria-label="현재 페이지">
+                  {currentPage} / {totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  다음
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setPage(totalPages)}
+                >
+                  마지막
+                </Button>
+              </nav>
             </div>
           </div>
         )}
@@ -1305,7 +1680,7 @@ export default function Ledger({
           <p>
             {board
               ? "드래그 또는 상태 메뉴로 지원 단계를 바꿀 수 있습니다."
-              : "메모는 Enter 또는 포커스를 옮기면 저장됩니다. 편집 버튼으로 모든 항목을 수정할 수 있습니다."}
+              : "메모는 Enter 또는 포커스를 옮기면 저장됩니다. 여러 줄 메모는 관리의 편집 버튼에서 작성할 수 있습니다."}
             <br />
             회사명 표기를 정리해 같은 회사를 묶습니다. 법인이 다른 경우 회사명을
             구분해서 기록해주세요.

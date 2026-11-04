@@ -68,9 +68,197 @@ vi.mock("@/app/use-company-links", () => ({
   useCompanyLinks: () => ({ status: "" }),
 }));
 beforeEach(() => {
+  localStorage.clear();
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
   mock.save.mockResolvedValue(true);
   mock.saving = false;
   mock.error = "";
+});
+
+it("filters repeated companies using all records and resets the condition", async () => {
+  mock.rows.push({
+    ...mock.rows[0],
+    applicationId: "repeat",
+    source: "wanted",
+    status: "지원완료",
+  });
+  try {
+    render(<Ledger userId="test" />);
+    fireEvent.click(screen.getByLabelText("여러 번 지원한 회사만"));
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(
+      screen.queryByRole("button", { name: "나회사 편집" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("상태 필터"), {
+      target: { value: "합격" },
+    });
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: "가회사 편집" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "필터 초기화" }));
+    expect(screen.getByLabelText("여러 번 지원한 회사만")).not.toBeChecked();
+    expect(screen.getAllByRole("row")).toHaveLength(5);
+  } finally {
+    mock.rows.pop();
+  }
+});
+
+it("saves account filters and restores them in another browser with no local cache", async () => {
+  let saved: unknown = null;
+  vi.mocked(fetch).mockImplementation(async (_url, options) => {
+    if (options?.method === "POST")
+      saved = JSON.parse(String(options.body)).filters;
+    return Response.json({ userId: "test", filters: saved });
+  });
+  const view = render(<Ledger userId="test" />);
+  await screen.findByText(
+    "현재 조건을 계정에 저장하면 다른 기기에서도 사용할 수 있습니다.",
+  );
+  fireEvent.change(screen.getByLabelText("검색"), {
+    target: { value: "가회사" },
+  });
+  fireEvent.change(screen.getByLabelText("상태 필터"), {
+    target: { value: "합격" },
+  });
+  fireEvent.change(screen.getByLabelText("지원일 시작"), {
+    target: { value: "2026-11-01" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "계정에 필터 저장" }));
+  await screen.findByText(
+    "계정에 필터를 저장했습니다. 다른 기기에서 접속하면 적용됩니다.",
+  );
+  expect(saved).toEqual({
+    query: "가회사",
+    filter: "합격",
+    dateFrom: "2026-11-01",
+    dateTo: "",
+  });
+  view.unmount();
+  localStorage.clear();
+  render(<Ledger userId="test" board />);
+  await screen.findByText("계정에 저장된 필터를 적용했습니다.");
+  expect(screen.getByLabelText("검색")).toHaveValue("가회사");
+  expect(screen.getByLabelText("상태 필터")).toHaveValue("합격");
+  expect(screen.getByLabelText("지원일 시작")).toHaveValue("2026-11-01");
+});
+
+it("preserves edits made while account filters load and reports failed saves", async () => {
+  let resolve!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(
+    () =>
+      new Promise<Response>((done) => {
+        resolve = done;
+      }),
+  );
+  render(<Ledger userId="test" />);
+  fireEvent.change(screen.getByLabelText("검색"), {
+    target: { value: "나회사" },
+  });
+  resolve(
+    Response.json({
+      userId: "test",
+      filters: { query: "가회사", filter: "", dateFrom: "", dateTo: "" },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByText("검색 결과 총 1건")).toBeInTheDocument(),
+  );
+  expect(screen.getByLabelText("검색")).toHaveValue("나회사");
+  fireEvent.click(screen.getByRole("button", { name: "계정에 필터 저장" }));
+  await screen.findByText("offline");
+  expect(screen.getByLabelText("검색")).toHaveValue("나회사");
+  expect(
+    screen.getByRole("button", { name: "계정에 필터 저장" }),
+  ).toBeEnabled();
+});
+
+it("separates rejected interviews from active interviews and filters all rejections", () => {
+  const original = mock.rows;
+  mock.rows = original.map((row, i) => ({
+    ...row,
+    status: ["1차 면접 불합격", "컬쳐핏 면접 불합격", "2차 면접 결과 대기"][i],
+  }));
+  try {
+    render(<Ledger userId="interview-test" board />);
+    const rejected = screen
+      .getByRole("heading", { name: /^불합격\s*2$/ })
+      .closest("section")!;
+    expect(within(rejected).getByText("가회사")).toBeInTheDocument();
+    expect(within(rejected).getByText("나회사")).toBeInTheDocument();
+    const active = screen
+      .getByRole("heading", { name: /^면접 진행\s*1$/ })
+      .closest("section")!;
+    expect(within(active).getByText("다회사")).toBeInTheDocument();
+    expect(screen.getByLabelText("다회사 지원 상태")).toHaveValue(
+      "2차 면접 결과 대기",
+    );
+    fireEvent.change(screen.getByLabelText("다회사 지원 상태"), {
+      target: { value: "2차 면접 불합격" },
+    });
+    expect(mock.changeStatus).toHaveBeenCalledWith(
+      JSON.stringify(["manual", "3"]),
+      "2차 면접 불합격",
+    );
+    fireEvent.change(screen.getByLabelText("상태 필터"), {
+      target: { value: "불합격 전체" },
+    });
+    expect(screen.getByText("검색 결과 총 2건")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("상태 필터"), {
+      target: { value: "면접 진행 전체" },
+    });
+    expect(screen.getByText("검색 결과 총 1건")).toBeInTheDocument();
+  } finally {
+    mock.rows = original;
+  }
+});
+
+it("filters inclusive application dates, restores search conditions and isolates accounts", async () => {
+  const original = mock.rows;
+  mock.rows = original.map((row, i) => ({
+    ...row,
+    appliedAt: ["2026-11-01", "2026-11-03", ""][i],
+  }));
+  try {
+    const view = render(<Ledger userId="date-test" />);
+    expect(screen.getByText("검색 결과 총 3건")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("지원일 시작"), {
+      target: { value: "2026-11-01" },
+    });
+    fireEvent.change(screen.getByLabelText("지원일 종료"), {
+      target: { value: "2026-11-03" },
+    });
+    expect(screen.getByText("검색 결과 총 2건")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("검색"), {
+      target: { value: "가회사" },
+    });
+    await waitFor(() =>
+      expect(screen.getByText("검색 결과 총 1건")).toBeInTheDocument(),
+    );
+    view.unmount();
+    const restored = render(<Ledger userId="date-test" board />);
+    expect(screen.getByLabelText("검색")).toHaveValue("가회사");
+    expect(screen.getByLabelText("지원일 시작")).toHaveValue("2026-11-01");
+    expect(screen.getByLabelText("지원일 종료")).toHaveValue("2026-11-03");
+    expect(screen.getByText("검색 결과 총 1건")).toBeInTheDocument();
+    restored.rerender(<Ledger userId="other-user" board />);
+    expect(screen.getByText("검색 결과 총 3건")).toBeInTheDocument();
+    restored.rerender(<Ledger userId="date-test" />);
+    fireEvent.click(screen.getByRole("button", { name: "회사별 보기" }));
+    expect(
+      screen.getByText("검색 결과 총 1건 · 지원 기록 1건"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "필터 초기화" }));
+    expect(
+      screen.getByText("검색 결과 총 3건 · 지원 기록 3건"),
+    ).toBeInTheDocument();
+    restored.unmount();
+    render(<Ledger userId="date-test" />);
+    expect(screen.getByLabelText("지원일 시작")).toHaveValue("");
+    expect(screen.getByLabelText("검색")).toHaveValue("");
+  } finally {
+    mock.rows = original;
+  }
 });
 
 it("accepts another drop while saving and displays failures as an alert", () => {
@@ -202,4 +390,91 @@ it("sorts dates in both directions with missing dates last and edits the origina
       row.appliedAt = original[index];
     });
   }
+});
+
+it("paginates records, selects only the current page, and clamps after deletion", () => {
+  const original = mock.rows;
+  mock.rows = Array.from({ length: 41 }, (_, i) => ({
+    ...original[0],
+    applicationId: String(i + 1),
+    company: `회사${i + 1}`,
+  }));
+  try {
+    const { rerender } = render(<Ledger userId="test" />);
+    const table = () => within(screen.getByRole("table"));
+    expect(table().getAllByRole("row")).toHaveLength(21);
+    expect(screen.getByRole("button", { name: "이전" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("현재 페이지 전체 선택"));
+    expect(screen.getByText("20건 선택")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    expect(table().getByText("회사21")).toBeInTheDocument();
+    expect(table().queryByText("회사1")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("현재 페이지 전체 선택")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "마지막" }));
+    expect(table().getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    mock.rows = mock.rows.slice(0, 21);
+    rerender(<Ledger userId="test" />);
+    expect(screen.getByLabelText("현재 페이지")).toHaveTextContent("2 / 2");
+    fireEvent.change(screen.getByLabelText("페이지당 표시"), {
+      target: { value: "50" },
+    });
+    expect(table().getAllByRole("row")).toHaveLength(22);
+    expect(screen.getByLabelText("현재 페이지")).toHaveTextContent("1 / 1");
+  } finally {
+    mock.rows = original;
+  }
+});
+
+it("paginates companies and resets the page when filtering", () => {
+  const original = mock.rows;
+  mock.rows = Array.from({ length: 21 }, (_, i) => ({
+    ...original[0],
+    applicationId: String(i + 1),
+    company: `회사${i + 1}`,
+    status: i === 20 ? "불합격" : "합격",
+  }));
+  try {
+    render(<Ledger userId="test" />);
+    fireEvent.click(screen.getByRole("button", { name: "회사별 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    expect(screen.getByLabelText("현재 페이지")).toHaveTextContent("2 / 2");
+    fireEvent.change(screen.getByLabelText("상태 필터"), {
+      target: { value: "불합격" },
+    });
+    expect(screen.getByLabelText("현재 페이지")).toHaveTextContent("1 / 1");
+    expect(screen.getByText("회사 1건 중 1–1건 표시")).toBeInTheDocument();
+  } finally {
+    mock.rows = original;
+  }
+});
+
+it("keeps multiline notes intact on table blur and exposes the full hover text", () => {
+  const original = mock.rows[0].notes;
+  mock.rows[0].notes = "첫 번째 줄\n두 번째 줄";
+  try {
+    render(<Ledger userId="test" />);
+    const input = screen.getByLabelText("가회사 notes");
+    expect(input.tagName).toBe("INPUT");
+    expect(input).toHaveClass("truncate");
+    expect(input).toHaveAttribute("title", mock.rows[0].notes);
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(mock.save).not.toHaveBeenCalled();
+  } finally {
+    mock.rows[0].notes = original;
+  }
+});
+
+it("edits and saves multiline notes from the management dialog", async () => {
+  render(<Ledger userId="test" />);
+  fireEvent.click(screen.getByLabelText("가회사 편집"));
+  const dialog = screen.getByRole("dialog");
+  const notes = within(dialog).getByLabelText("메모");
+  expect(notes.tagName).toBe("TEXTAREA");
+  expect(notes).toHaveClass("[field-sizing:content]");
+  fireEvent.change(notes, { target: { value: "면접 준비\n질문 목록" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /저장/ }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalled());
+  expect(mock.save.mock.calls[0][0][0].notes).toBe("면접 준비\n질문 목록");
 });

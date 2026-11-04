@@ -3,10 +3,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-function setup(){
- const state={},listeners={};let tab={id:1,status:'complete',url:'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};const moves=[];
+function setup(jobkorea=false,wanted=false){
+ const state={},listeners={};let tab={id:1,status:'complete',url:wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=3&offset=20&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05':'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};const moves=[];
  const row={applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
- const next='https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
+ const next=wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=2&offset=10&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05&Page=2':'https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error});
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
@@ -25,4 +25,81 @@ test('navigation failure clears incomplete preview',async()=>{
 
 test('module service worker answers version handshake',async()=>{
  const t=setup();const response=await t.send({type:'navigationPing'});assert.equal(response.ok,true);assert.equal(response.version,'1.4.1');assert.equal(t.moves.length,0);
+});
+
+
+test('JobKorea navigation follows uppercase Page and retains approval boundary',async()=>{
+ const t=setup(true);assert.equal((await t.send({type:'startNavigation',tabId:1})).ok,true);
+ assert.match(t.moves[0],/From_Dt=2026-08-05&Page=2/);
+ t.listeners.updated(1,{status:'complete'});await settle();
+ assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,2);assert.deepEqual(t.state.navigationJob.visited,['1','2']);
+});
+
+
+test('Wanted navigation starts at page one, preserves filters and collects sequential pages',async()=>{
+ const t=setup(false,true);assert.equal((await t.send({type:'startNavigation',tabId:1})).ok,true);
+ await settle();const first=new URL(t.moves[0]);assert.equal(first.searchParams.get('page'),'1');assert.equal(first.searchParams.get('offset'),'0');assert.equal(first.searchParams.get('q'),'dev');
+ t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.moves.length,2);
+ t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,2);
+});
+
+test('Wanted navigation accepts an empty last page and rejects repeated page data',async()=>{
+ for(const repeat of [false,true]){
+  const t=setup(false,true);await t.send({type:'startNavigation',tabId:1});t.listeners.updated(1,{status:'complete'});await settle();
+  t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:repeat?[{applicationId:'1',company:'샘플',position:'개발',status:'지원완료'}]:[]},links:[]}}];
+  t.listeners.updated(1,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,repeat?'error':'done');assert.equal(t.state.navigationJob.records.length,repeat?0:1);
+ }
+});
+
+
+test('Wanted enriches every row before advancing the page and leaves results for approval',async()=>{
+ const t=setup(false,true);await t.send({type:'startNavigation',tabId:1});const calls=[];
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args){calls.push(request.args[0]);return [{result:{applicationId:request.args[0],url:'https://www.wanted.co.kr/wd/'+request.args[0]+'?tracking=drop'}}];}
+  return [{result:{payload:{source:'wanted',records:[{applicationId:'11',company:'A'},{applicationId:'22',company:'B'}]},links:[]}}];
+ };
+ t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'done');assert.deepEqual(calls,['11','22']);assert.deepEqual(t.state.navigationJob.records.map(row=>row.url),['https://www.wanted.co.kr/wd/11','https://www.wanted.co.kr/wd/22']);assert.equal(t.moves.length,1);
+});
+
+test('Wanted popup failure or mismatched identity discards incomplete results',async()=>{
+ for(const detail of [{error:'popup failed'},{applicationId:'wrong',url:'https://www.wanted.co.kr/wd/1'},{applicationId:'1',url:'https://evil.example/wd/1'}]){
+  const t=setup(false,true);await t.send({type:'startNavigation',tabId:1});
+  t.chrome.scripting.executeScript=async request=>request.files?[]:request.args?[{result:detail}]:[{result:{payload:{source:'wanted',records:[{applicationId:'1',company:'A'}]},links:[]}}];
+  t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'error');assert.equal(t.state.navigationJob.records.length,0);
+ }
+});
+
+test('Wanted can be stopped while a company popup is loading without collecting subsequent rows',async()=>{
+ const t=setup(false,true);await t.send({type:'startNavigation',tabId:1});let release;let clicks=0;
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args){clicks++;return new Promise(resolve=>release=()=>resolve([{result:{applicationId:'1',url:'https://www.wanted.co.kr/wd/1'}}]));}
+  return [{result:{payload:{source:'wanted',records:[{applicationId:'1',company:'A'},{applicationId:'2',company:'B'}]},links:[]}}];
+ };
+ t.listeners.updated(1,{status:'complete'});await settle();assert.equal(clicks,1);
+ await t.send({type:'stopNavigation'});assert.equal(t.state.navigationJob.status,'stopped');release();await settle();assert.equal(clicks,1);assert.equal(t.state.navigationJob.records.length,0);
+});
+
+
+test('Wanted already on page one starts without waiting for a new tab load event',async()=>{
+ const t=setup(false,true);
+ t.chrome.tabs.get=async()=>({id:1,status:'complete',url:'https://www.wanted.co.kr/status/applications/applied?q=dev&page=1&offset=0&limit=10'});
+ t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:[{applicationId:'1'}]},links:[]}}];
+ assert.equal((await t.send({type:'startNavigation',tabId:1})).ok,true);
+ await settle();assert.equal(t.state.navigationJob.status,'done');assert.equal(t.moves.length,0);
+});
+
+test('Wanted acknowledges startup before waiting for tab navigation',async()=>{
+ const t=setup(false,true);let release;
+ t.chrome.tabs.update=()=>new Promise(resolve=>release=resolve);
+ assert.equal((await t.send({type:'startNavigation',tabId:1})).ok,true);
+ await settle();assert.equal(t.state.navigationJob.status,'running');assert.equal(typeof release,'function');release();await settle();
+});
+
+test('watchdog resumes a complete tab when its load event was missed',async()=>{
+ const t=setup(false,true);await t.send({type:'startNavigation',tabId:1});await settle();
+ assert.equal(t.state.navigationJob.visited.length,0);
+ t.listeners.alarm({name:'navigationWatchdog'});await settle();assert.equal(t.state.navigationJob.visited.length,1);assert.equal(t.moves.length,2);
 });
