@@ -60,8 +60,8 @@ export function PersonalRatingSelect({
     }
   }
   return (
-    <div className="min-w-36">
-      <div className="flex h-8 items-center rounded-md border bg-white text-xs text-amber-800 focus-within:ring-2 focus-within:ring-ring/30">
+    <div className="min-w-0 sm:min-w-36">
+      <div className="flex h-11 sm:h-8 items-center rounded-md border bg-white text-xs text-amber-800 focus-within:ring-2 focus-within:ring-ring/30">
         <input
           type="number"
           min="0"
@@ -72,7 +72,7 @@ export function PersonalRatingSelect({
           aria-invalid={!!error}
           aria-describedby={error ? errorId : undefined}
           title="0~5점을 직접 입력하고 Enter 또는 다른 곳을 클릭하면 저장됩니다."
-          className="h-full w-20 min-w-0 flex-1 rounded-l-md bg-transparent px-2 outline-none disabled:opacity-50"
+          className="h-full w-0 min-w-0 flex-1 rounded-l-md bg-transparent px-2 outline-none disabled:opacity-50"
           value={draft}
           disabled={disabled || pending}
           onFocus={() => {
@@ -108,7 +108,7 @@ export function PersonalRatingSelect({
           }}
         />
         <span className="pr-2 text-muted-foreground">/ 5</span>
-        <div className="relative flex h-full w-8 shrink-0 items-center justify-center border-l">
+        <div className="relative flex h-full w-11 sm:w-8 shrink-0 items-center justify-center border-l">
           <ChevronDown
             className="size-3.5 text-muted-foreground"
             aria-hidden="true"

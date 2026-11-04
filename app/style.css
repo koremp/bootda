@@ -33,6 +33,7 @@
   --card: #fff;
   --primary: #345439;
   --radius: 0.75rem;
+  --workspace-min-width: 0px;
 }
 @layer base {
   * {
@@ -40,6 +41,7 @@
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+    min-width: 320px;
     letter-spacing: -0.025em;
   }
   button,
@@ -60,6 +62,9 @@
   }
 }
 @layer components {
+  .workspace-width {
+    min-width: var(--workspace-min-width);
+  }
   .eyebrow {
     @apply text-[10px] font-semibold tracking-[.18em] uppercase text-muted-foreground;
   }
@@ -102,5 +107,153 @@
   }
   .error {
     @apply rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700;
+  }
+}
+
+/* Keep the same editable records and sorting controls on small screens. */
+@media (max-width: 639px) {
+  body input:not([type="checkbox"]):not([type="radio"]),
+  body select,
+  body textarea {
+    font-size: 16px;
+  }
+
+  .workspace-width button,
+  .workspace-width select,
+  .workspace-width input:not([type="checkbox"]):not([type="radio"]),
+  dialog button,
+  dialog input:not([type="checkbox"]):not([type="radio"]),
+  dialog select {
+    min-height: 44px;
+  }
+
+  .workspace-width input[type="checkbox"],
+  dialog input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  dialog[open] {
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px;
+    overflow-wrap: anywhere;
+  }
+
+  .delete-actions {
+    flex-wrap: wrap;
+  }
+
+  .career-workspace [data-slot="table-container"] {
+    overflow: visible;
+  }
+
+  .application-table,
+  .application-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .application-table thead {
+    display: block;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .application-table thead tr {
+    display: flex;
+    align-items: center;
+    width: max-content;
+  }
+
+  .application-table thead th {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+  }
+
+  .application-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .application-table tbody td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .application-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-muted-foreground);
+  }
+
+  .application-table tbody td:nth-child(1),
+  .application-table tbody td:nth-child(2),
+  .application-table tbody td:nth-child(5),
+  .application-table tbody td:nth-child(6),
+  .application-table tbody td:nth-child(7),
+  .application-table tbody td:nth-child(8) {
+    grid-column: 1 / -1;
+  }
+
+  .application-table tbody td:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .application-table tbody td:first-child::before {
+    margin-bottom: 0;
+  }
+
+  .application-table tbody td:nth-child(2)::before {
+    display: none;
+  }
+
+  .application-table tbody td:last-child > div {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .application-table tbody td:last-child::before {
+    display: none;
+  }
+
+  .application-table tbody td:last-child button {
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  dialog fieldset,
+  dialog label,
+  dialog fieldset > * {
+    min-width: 0;
+  }
+
+  dialog input,
+  dialog select,
+  dialog textarea {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .application-table tbody select {
+    max-width: 100%;
+    min-width: 0;
   }
 }
