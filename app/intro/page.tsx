@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import Image from "next/image";
 import {
   ArrowDown,
@@ -13,10 +14,19 @@ import {
 } from "lucide-react";
 import styles from "./intro.module.css";
 
-export const metadata = {
-  title: "붙다 · 흩어진 지원을 모아, 다음 기회에 가까이",
-  description:
-    "사람인·잡코리아·원티드의 지원 기록을 한곳에. 지원 현황부터 회사별 메모까지, 취업과 이직의 여정을 차곡차곡 정리하세요.",
+export const metadata: Metadata = {
+  title: "붙다 BootDa | 취업·이직 지원 현황 관리",
+  description: "사람인·잡코리아·원티드의 지원 기록을 한곳에. 지원 현황부터 회사별 메모까지, 취업과 이직의 여정을 차곡차곡 정리하세요.",
+  alternates: { canonical: "/intro" },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: "붙다 BootDa",
+    url: "/intro",
+    title: "붙다 BootDa | 취업·이직 지원 현황 관리",
+    description: "사람인·잡코리아·원티드의 지원 기록부터 면접 일정과 회사별 메모까지 한곳에서 관리하세요.",
+  },
 };
 
 const examples = [

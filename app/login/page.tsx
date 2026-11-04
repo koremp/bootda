@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Layers2 } from "lucide-react";
 import LoginForm from "./login-form";
 import Link from "next/link";
 export const dynamic = "force-dynamic";
+export const metadata = { robots: { index: false, follow: false } };
 export default async function LoginPage({
   searchParams,
 }: {
