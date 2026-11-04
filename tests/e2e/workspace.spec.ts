@@ -81,11 +81,12 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
-  // Automatic enrichment increments record revisions. Open the confirmation
-  // only after it settles so this test exercises deletion, not stale-edit refusal.
+  // The completion banner disappears once every company is linked.
+  // Wait for the saved ratings before opening a revision-sensitive dialog.
+  await expect(page.getByRole("button", { name: "4.1", exact: true })).toHaveCount(2);
   await expect(
-    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
-  ).toBeVisible({ timeout: 10000 });
+    page.getByRole("status").filter({ hasText: "모든 변경사항 저장됨" }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -110,6 +111,14 @@ test("deletion requires local modal approval and supports cancellation", async (
 test("kanban updates application status and automatically links the company", async ({
   page,
 }) => {
+  const companySaved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/applications") &&
+      response.request().method() === "POST" &&
+      response.request().postDataJSON().records.some(
+        (record: any) => record.data?.jobplanet?.rating === 4.1,
+      ),
+  );
   await page.goto("/kanban");
   await expect(
     page.getByRole("heading", { name: "한눈에 보는 지원 여정." }),
@@ -117,9 +126,10 @@ test("kanban updates application status and automatically links the company", as
   const card = page.locator("article").filter({ hasText: "프론트엔드" });
   await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
   await expect(card.getByLabel("샘플기업 지원 상태")).toHaveValue("합격");
+  await companySaved;
   await expect(
-    page.getByRole("status").filter({ hasText: "자동 연결 완료" }),
-  ).toBeVisible({ timeout: 10000 });
+    page.getByRole("status").filter({ hasText: "모든 변경사항 저장됨" }),
+  ).toBeVisible();
   await page.reload();
   await expect(
     page
