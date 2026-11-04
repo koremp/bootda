@@ -10,7 +10,10 @@ function setup(webOrigin='http://127.0.0.1:3000'){
  chrome.identity={getRedirectURL:path=>'https://'+'a'.repeat(32)+'.chromiumapp.org/'+path,launchWebAuthFlow:async options=>authFlow?authFlow(options):chrome.identity.getRedirectURL('callback')+'?ok=1&state='+new URL(options.url).searchParams.get('state')};
  const directFetch=async(url,options)=>{direct.push({url,options});if(offline)throw Error('offline');if(url.endsWith('/api/account'))return {ok:true,json:async()=>({userId:loggedIn,email:loggedIn+'@test',databaseUrl})};const body=JSON.parse(options.body);if(body.expectedUserId!==loggedIn)return {ok:false,status:409,json:async()=>({error:'account changed'})};sent.push(body);return {ok:true,json:async()=>({userId:loggedIn,result:{inserted:body.records.length}})};};
  vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID},AbortController,setTimeout,clearTimeout,fetch:directFetch});
- return {state,sent,listeners,direct,setAuthFlow:value=>authFlow=value,setDatabase:value=>databaseUrl=value,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
+ return {state,sent,listeners,direct,setAuthFlow:value=>authFlow=value,setDatabase:value=>databaseUrl=value,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Extension message timed out: '+message.type)),5000);
+  listeners.message(message,{id:'test'},response=>{clearTimeout(timer);resolve(response);});
+ })};
 }
 const row={source:'saramin',applicationId:'100',company:'샘플',position:'개발',status:'지원완료'};
 const origin='http://127.0.0.1:3000';
