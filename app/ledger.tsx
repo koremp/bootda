@@ -1099,10 +1099,20 @@ export default function Ledger({
             >
               <option value="">모든 상태</option>
               <option>면접 진행 전체</option>
+              {Array.from(new Set(rows.map((r) => r.status)))
+                .filter((s) => stageFor(s) !== "불합격")
+                .map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              <option disabled aria-hidden="true">
+                ────────────
+              </option>
               <option>불합격 전체</option>
-              {Array.from(new Set(rows.map((r) => r.status))).map((s) => (
-                <option key={s}>{s}</option>
-              ))}
+              {Array.from(new Set(rows.map((r) => r.status)))
+                .filter((s) => stageFor(s) === "불합격")
+                .map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
             </select>
             <fieldset
               aria-label="채용플랫폼 필터"
