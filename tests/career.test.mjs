@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {groupCompanies,stageFor} from '../lib/career.mjs';
+import {groupCompanies,stageFor,companyInfo} from '../lib/career.mjs';
 import {companyUrl,parseCompany,crawlCompany} from '../lib/jobplanet.mjs';
 import {normalize,key} from '../shared/core.mjs';
 import {packRecord} from '../lib/application-input.mjs';
@@ -31,4 +31,20 @@ test('crawler treats denied access differently from absent company pages',async(
  for(const [status,state] of [[403,'blocked'],[429,'blocked'],[404,'missing'],[500,'unavailable']]){globalThis.fetch=async()=>new Response('',{status});assert.equal((await crawlCompany('https://www.jobplanet.co.kr/companies/123')).state,state);}
  globalThis.fetch=async()=>new Response('',{status:302,headers:{location:'https://evil.example'}});await assert.rejects(()=>crawlCompany('https://www.jobplanet.co.kr/companies/123'));
  }finally{globalThis.fetch=original;}
+});
+
+test('personal ratings remain independent of Jobplanet metadata and survive packing',()=>{
+ const row=normalize({company:'샘플',position:'개발',applicationId:'personal'});
+ for(const personalRating of [0,2.5,5]){
+  const data=packRecord({...row,jobplanet:{rating:4.8,personalRating,note:'내 의견',state:'ok'}}).data;
+  assert.equal(data.jobplanet.rating,4.8);assert.equal(data.jobplanet.personalRating,personalRating);assert.equal(key(data),key(row));
+  assert.equal(normalize(JSON.parse(JSON.stringify(data))).jobplanet.personalRating,personalRating);
+ }
+ for(const personalRating of [-1,5.1,'wrong',true,Infinity])assert.throws(()=>packRecord({...row,jobplanet:{personalRating}}),/주관적 별점/);
+ const cleared=normalize({...row,jobplanet:{rating:4.8,personalRating:undefined}});assert.equal(cleared.jobplanet.rating,4.8);assert.equal(cleared.jobplanet.personalRating,undefined);
+});
+test('a personal-only application does not hide another application Jobplanet rating',()=>{
+ const base={company:'샘플',position:'개발'};
+ const info=companyInfo([{...base,jobplanet:{personalRating:0}},{...base,jobplanet:{rating:4.8,url:'https://www.jobplanet.co.kr/companies/123'}}]);
+ assert.equal(info.personalRating,0);assert.equal(info.rating,4.8);
 });

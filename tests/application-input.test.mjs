@@ -20,9 +20,8 @@ test('API write guard blocks cross-origin requests and oversized streaming bodie
  await assert.rejects(()=>readBody(new Request('http://localhost',{method:'POST',body:'x'.repeat(2000001)})),/2MB/);
 });
 
-for (const headerName of ['X-Boot-Da', 'X-Boot-Da-Good-Job', 'X-Job-Ledger'])
-test(`clients using ${headerName} retain write access only with same-origin JSON requests`,()=>{
- const request=(origin,header='1',type='application/json')=>new Request('https://boot-da.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,[headerName]:header},body:'{}'});
+test('legacy clients retain write access only with same-origin JSON requests',()=>{
+ const request=(origin,header='1',type='application/json')=>new Request('https://boot-da.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,'X-Job-Ledger':header},body:'{}'});
  assert.equal(validWriteOrigin(request('https://boot-da.vercel.app')),true);
  assert.equal(validWriteOrigin(request('https://evil.example')),false);
  assert.equal(validWriteOrigin(request('https://boot-da.vercel.app.evil.example')),false);

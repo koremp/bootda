@@ -63,6 +63,9 @@ begin
     inserted:=inserted+1;
    else
     next_data:=current_row.data;
+    if coalesce(current_row.data->>'logoUrl','')='' and coalesce(item->'data'->>'logoUrl','')<>'' then
+     next_data:=next_data || jsonb_build_object('logoUrl',item->'data'->>'logoUrl');
+    end if;
     if coalesce(current_row.data->>'url','')='' and coalesce(item->'data'->>'url','')<>'' then
      next_data:=next_data || jsonb_build_object('url',item->'data'->>'url');
     end if;
