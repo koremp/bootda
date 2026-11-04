@@ -1,3 +1,4 @@
+export { jobplanetSearchName, jobplanetQueries } from "./company-search.mjs";
 // Read only the fully rendered Jobplanet tab. Never request HTML in the background.
 export function jobplanetName(value) {
   return String(value)
@@ -6,18 +7,6 @@ export function jobplanetName(value) {
     .replace(/주식회사|\(\s*주\s*\)|유한회사|\(유\)/g, "")
     .replace(/^주\s+|\s+주$/g, "")
     .replace(/[\s.,·()]/g, "");
-}
-export function jobplanetQueries(company) {
-  const original = String(company || "")
-    .normalize("NFKC")
-    .trim();
-  if (!original || original.length > 100 || !jobplanetName(original))
-    throw Error("회사명을 확인해주세요.");
-  const bare = original
-    .replace(/주식회사|\(\s*주\s*\)|유한회사|\(유\)/g, "")
-    .replace(/^주\s+|\s+주$/g, "")
-    .trim();
-  return [...new Set([original, bare, "(주)" + bare, "주식회사 " + bare])];
 }
 export function jobplanetCompanyUrl(value) {
   const u = new URL(value);
@@ -30,8 +19,80 @@ export function jobplanetCompanyUrl(value) {
     throw Error("기업 페이지 주소를 확인해주세요.");
   return u.origin + "/companies/" + u.pathname.match(/\/companies\/(\d+)/)[1];
 }
+// Serialized into the search tab. Read the selected card again instead of
+// accepting a company name or rating supplied by the message sender.
+export function readJobplanetSearchSelection(input) {
+  const readLogo = (root) => {
+    const img=root.querySelector('img[alt*="로고"],img[class*="logo"],.company_logo img,.company-logo img');
+    for(const raw of [img?.currentSrc,img?.getAttribute('data-src'),img?.getAttribute('src')]){
+      if(!raw)continue;
+      try{const u=new URL(raw,location.href);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!/no[_-]?logo|default[_-]?logo|placeholder/i.test(u.pathname))return u.href;}catch{}
+    }
+  };
+
+  if (
+    location.origin !== "https://www.jobplanet.co.kr" ||
+    location.pathname !== "/search/companies" ||
+    new URL(location.href).searchParams.get("query") !== input.query
+  )
+    return {
+      state: "unavailable",
+      error:
+        "검색 결과가 변경되었습니다. 현재 검색 화면에서 다시 선택해주세요.",
+    };
+  if (!document.querySelector('a[href="/my_career"]'))
+    return {
+      state: "unavailable",
+      error: "잡플래닛에 로그인한 뒤 회사를 선택해주세요.",
+    };
+  const matches = new Map();
+  for (const card of document.querySelectorAll('a[href*="/companies/"]')) {
+    const heading = card.querySelector("h4");
+    if (
+      !heading ||
+      !card.getClientRects().length ||
+      ![...card.querySelectorAll("button")].some(
+        (button) => button.textContent.trim() === "팔로우",
+      )
+    )
+      continue;
+    const url = new URL(card.getAttribute("href"), location.origin);
+    const id = url.pathname.match(/^\/companies\/(\d+)(?:\/|$)/)?.[1];
+    if (url.origin !== location.origin || id !== input.companyId) continue;
+    const name = heading.textContent.trim();
+    const value = card
+      .querySelector(".jp-star-solid")
+      ?.parentElement?.nextElementSibling?.textContent?.trim();
+    if (name !== input.name || !/^[0-5](?:\.\d+)?$/.test(value || "")) continue;
+    const rating = Number(value);
+    if (!Number.isFinite(rating) || rating < 0 || rating > 5) continue;
+    matches.set(name + "|" + rating, {
+      state: "ok",
+      name,
+      rating,
+      logoUrl: readLogo(card),
+      url: location.origin + "/companies/" + id,
+      checkedAt: new Date().toISOString(),
+    });
+  }
+  if (matches.size !== 1)
+    return {
+      state: "unavailable",
+      error:
+        "선택한 회사의 별점을 확인하지 못했습니다. 검색 결과를 다시 확인해주세요.",
+    };
+  return [...matches.values()][0];
+}
 // Serialized into a visible Jobplanet tab. This function must stay self-contained.
 export async function readJobplanetPage(mode) {
+  const readLogo = (root) => {
+    const img=root.querySelector('img[alt*="로고"],img[class*="logo"],.company_logo img,.company-logo img');
+    for(const raw of [img?.currentSrc,img?.getAttribute('data-src'),img?.getAttribute('src')]){
+      if(!raw)continue;
+      try{const u=new URL(raw,location.href);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!/no[_-]?logo|default[_-]?logo|placeholder/i.test(u.pathname))return u.href;}catch{}
+    }
+  };
+
   const expected = mode.url;
   for (let attempt = 0; attempt < 40; attempt++) {
     if (
@@ -71,6 +132,15 @@ export async function readJobplanetPage(mode) {
           state: "ok",
           name,
           rating: Number(ratingText),
+          logoUrl: readLogo(document),
+          reviewCount: (() => {
+            const count = title.match(/기업리뷰\s*([\d,]+)\s*건/)?.[1];
+            const value =
+              count === undefined
+                ? undefined
+                : Number(count.replaceAll(",", ""));
+            return Number.isSafeInteger(value) ? value : undefined;
+          })(),
           url: expected,
           checkedAt: new Date().toISOString(),
         };
@@ -108,4 +178,42 @@ export async function readJobplanetPage(mode) {
     state: "unavailable",
     error: "로그인된 잡플래닛 화면에서 회사명과 별점을 확인하지 못했습니다.",
   };
+}
+
+// Fetch within the logged-in Jobplanet page, preserving the search screen.
+export async function readJobplanetReviewCount(companyId) {
+  if (
+    location.origin !== "https://www.jobplanet.co.kr" ||
+    !/^\d+$/.test(companyId) ||
+    !document.querySelector('a[href="/my_career"]')
+  )
+    return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch("/companies/" + companyId, {
+      credentials: "same-origin",
+      signal: controller.signal,
+    });
+    if (!response.ok) return;
+    const url = new URL(response.url);
+    if (
+      url.origin !== location.origin ||
+      url.pathname.match(/^\/companies\/(\d+)(?:\/|$)/)?.[1] !== companyId
+    )
+      return;
+    const page = new DOMParser().parseFromString(
+      await response.text(),
+      "text/html",
+    );
+    const title =
+      page.querySelector('meta[property="og:title"]')?.content || page.title;
+    const count = title.match(/기업리뷰\s*([\d,]+)\s*건/)?.[1];
+    if (count === undefined) return;
+    const number = Number(count.replaceAll(",", ""));
+    if (Number.isSafeInteger(number) && number >= 0) return number;
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
 }

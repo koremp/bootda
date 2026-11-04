@@ -1,10 +1,10 @@
 "use client";
+import { CompanyLogo } from "@/components/company-logo";
 import { lookupJobplanet } from "@/lib/jobplanet-browser";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExternalLink, Loader2, Star, X } from "lucide-react";
-import { jobplanetSearch } from "@/lib/career.mjs";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import type { Row, CompanyInfo } from "@/shared/core.mjs";
 export default function CompanyDialog({
@@ -12,6 +12,7 @@ export default function CompanyDialog({
   count,
   applications = [],
   initial,
+  searchInProgress = false,
   onSave,
   onClose,
 }: {
@@ -19,11 +20,16 @@ export default function CompanyDialog({
   count: number;
   applications?: Row[];
   initial?: CompanyInfo;
+  searchInProgress?: boolean;
   onSave: (data: CompanyInfo) => Promise<boolean>;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const discoveryStarted = useRef(false);
+  const active = useRef(true);
+  function close() {
+    active.current = false;
+    onClose();
+  }
   const [info, setInfo] = useState<CompanyInfo>(
       initial || { state: "unlinked" },
     ),
@@ -33,19 +39,32 @@ export default function CompanyDialog({
   const latestInfo = useRef(info);
   latestInfo.current = info;
   useEffect(() => {
+    active.current = true;
     ref.current?.showModal();
+    return () => {
+      active.current = false;
+    };
   }, []);
   async function discover() {
     setBusy(true);
     setMessage("확장 연결 확인 후 잡플래닛 화면에서 회사를 선택해주세요.");
     try {
-      const result = await lookupJobplanet({ company });
+      const result = await lookupJobplanet({
+        company,
+        postings: applications
+          .filter((row) => row.url)
+          .map((row) => ({
+            title: row.position || "채용공고 원문",
+            url: row.url,
+          })),
+      });
+      if (!active.current) return;
       setCandidates(result.candidates || []);
       const next = {
         ...latestInfo.current,
         ...result,
         state: result.state as CompanyInfo["state"],
-        reviewCount: undefined,
+        reviewCount: result.reviewCount,
         ...(result.matched && result.state === "ok"
           ? {}
           : { url: undefined, rating: undefined, reviewCount: undefined }),
@@ -56,6 +75,7 @@ export default function CompanyDialog({
         result.state === "missing"
       ) {
         const saved = await onSave(next);
+        if (!active.current) return;
         setMessage(
           saved
             ? result.state === "missing"
@@ -77,26 +97,18 @@ export default function CompanyDialog({
                 : "회사 페이지를 확인하지 못했습니다. 직접 연결하거나 나중에 다시 시도해주세요.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "자동 연결 실패");
+      if (active.current)
+        setMessage(e instanceof Error ? e.message : "자동 연결 실패");
     } finally {
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
-  useEffect(() => {
-    if (
-      !discoveryStarted.current &&
-      !initial?.url &&
-      initial?.state !== "missing"
-    ) {
-      discoveryStarted.current = true;
-      void discover();
-    }
-  }, []);
   async function crawl() {
     setBusy(true);
     setMessage("");
     try {
       const data = await lookupJobplanet({ url: info.url });
+      if (!active.current) return;
       setInfo((old) => ({
         ...old,
         ...data,
@@ -119,9 +131,10 @@ export default function CompanyDialog({
           )[data.state],
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "연결 오류");
+      if (active.current)
+        setMessage(e instanceof Error ? e.message : "연결 오류");
     } finally {
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
   return (
@@ -129,7 +142,7 @@ export default function CompanyDialog({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        close();
       }}
       className="fixed inset-0 m-auto max-h-[90svh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-2xl border bg-white p-7 shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-sm"
       aria-labelledby="company-title"
@@ -138,19 +151,17 @@ export default function CompanyDialog({
         <div>
           <p className="eyebrow">COMPANY RESEARCH</p>
           <h2 id="company-title" className="mt-2 text-xl font-semibold">
+            <CompanyLogo
+              rows={applications.map((row) => ({ ...row, jobplanet: info }))}
+              className="mr-2 inline-block size-8"
+            />
             {company}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             같은 회사의 지원 {count}건에 함께 저장됩니다.
           </p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={busy}
-          onClick={onClose}
-          aria-label="닫기"
-        >
+        <Button variant="ghost" size="icon" onClick={close} aria-label="닫기">
           <X />
         </Button>
       </div>
@@ -159,17 +170,19 @@ export default function CompanyDialog({
           <CompanyApplicationsTree rows={applications} />
         </div>
       )}
-      <a
-        className="my-6 flex items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary"
-        href={jobplanetSearch(company)}
-        data-boot-da-company={company}
-        data-job-ledger-company={company}
-        target="_blank"
-        rel="noreferrer"
+      <button
+        type="button"
+        className="my-6 flex w-full items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary disabled:cursor-wait disabled:opacity-50"
+        disabled={busy || searchInProgress}
+        onClick={() => void discover()}
       >
         잡플래닛에서 회사 찾기
-        <ExternalLink className="size-4" />
-      </a>
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <ExternalLink className="size-4" />
+        )}
+      </button>
       {info.url &&
         /^https:\/\/www\.jobplanet\.co\.kr\/companies\/\d+(?:\/|$)/.test(
           info.url,
@@ -184,11 +197,17 @@ export default function CompanyDialog({
             <ExternalLink className="size-3" />
           </a>
         )}
+      {searchInProgress && (
+        <p className="mb-4 rounded-lg bg-muted p-3 text-xs">
+          선택한 회사의 평점 검색이 진행 중입니다. 채용공고를 확인하거나 이 창을
+          닫을 수 있습니다.
+        </p>
+      )}
       <div className="space-y-5">
         <Button
           variant="outline"
           className="w-full"
-          disabled={busy}
+          disabled={busy || searchInProgress}
           onClick={() => void discover()}
         >
           {busy ? <Loader2 className="animate-spin" /> : <Star />}회사명으로
@@ -232,7 +251,7 @@ export default function CompanyDialog({
         <Button
           variant="outline"
           className="w-full"
-          disabled={busy || !info.url}
+          disabled={busy || searchInProgress || !info.url}
           onClick={() => void crawl()}
         >
           {busy ? <Loader2 className="animate-spin" /> : <Star />}잡플래닛
@@ -252,7 +271,7 @@ export default function CompanyDialog({
         </p>
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-2 text-xs font-medium">
-            평점 (0–5)
+            잡플래닛 별점 (0–5)
             <Input
               type="number"
               step="0.1"
@@ -265,6 +284,26 @@ export default function CompanyDialog({
                   ...info,
                   rating:
                     e.target.value === "" ? undefined : Number(e.target.value),
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-2 text-xs font-medium">
+            주관적 별점 (0–5)
+            <Input
+              type="number"
+              step="0.1"
+              min="0"
+              max="5"
+              placeholder="미평가"
+              value={info.personalRating ?? ""}
+              onChange={(event) =>
+                setInfo({
+                  ...info,
+                  personalRating:
+                    event.target.value === ""
+                      ? undefined
+                      : Number(event.target.value),
                 })
               }
             />
@@ -324,12 +363,21 @@ export default function CompanyDialog({
         </p>
       </div>
       <div className="mt-7 flex justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={onClose}>
+        <Button variant="outline" onClick={close}>
           취소
         </Button>
         <Button
           disabled={busy}
           onClick={async () => {
+            if (
+              info.personalRating !== undefined &&
+              (!Number.isFinite(info.personalRating) ||
+                info.personalRating < 0 ||
+                info.personalRating > 5)
+            ) {
+              setMessage("주관적 별점은 0~5 사이로 입력해주세요.");
+              return;
+            }
             if (
               info.rating !== undefined &&
               (!Number.isFinite(info.rating) ||
@@ -358,11 +406,11 @@ export default function CompanyDialog({
             } catch (e) {
               setMessage(String(e));
             } finally {
-              setBusy(false);
+              if (active.current) setBusy(false);
             }
           }}
         >
-          기업 정보 저장
+          별점·메모 저장
         </Button>
       </div>
     </dialog>

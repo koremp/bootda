@@ -844,7 +844,7 @@ export default function Ledger({
             </a>
           )}
           {autoLinks.paused ? (
-            <Button variant="ghost" size="xs" onClick={autoLinks.retry}>
+            <Button variant="ghost" size="xs" onClick={() => autoLinks.retry()}>
               잡플래닛 평점 검색
             </Button>
           ) : (

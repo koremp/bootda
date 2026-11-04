@@ -219,3 +219,17 @@ test('Wanted supplied nested modal uses unlabelled header close, never applicati
  }
  assert.equal(opened,2);assert.equal(closed,2);assert.equal(wrongClicks,0);assert.equal(w.document.querySelector('.Modal_root__BCRf2'),null);w.close();
 });
+
+test('collects company logos in each supported application row, including lazy images',()=>{
+ for(const [name,url,selector] of [
+  ['wanted-dom','https://www.wanted.co.kr/status/applications/applied','li [class*="List_table_td_company_logo__"]'],
+  ['jobkorea-dom','https://www.jobkorea.co.kr/User/ApplyMng','.apply-board .company'],
+  ['saramin-dom','https://www.saramin.co.kr/zf_user/member/apply/status','.col_summary .corp']
+ ]){
+  const w=fixture(name,url);const img=w.document.createElement('img');
+  img.setAttribute('data-src','https://images.example/company.png?v=1');w.document.querySelector(selector).append(img);
+  assert.equal(w.extractVisibleApplications().records[0].logoUrl,'https://images.example/company.png?v=1');
+  img.setAttribute('data-src','javascript:alert(1)');assert.equal(w.extractVisibleApplications().records[0].logoUrl,undefined);
+  w.document.querySelector(selector).style.backgroundImage='url(https://images.example/background.png)';assert.equal(w.extractVisibleApplications().records[0].logoUrl,'https://images.example/background.png');w.close();
+ }
+});

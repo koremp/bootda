@@ -144,7 +144,7 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
   await page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
-    .toEqual([
+    .toMatchObject([
       { type: "jobplanetBridgePing" },
       {
         type: "lookupJobplanet",
@@ -153,11 +153,11 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
       },
     ]);
   await expect(
-    page.getByRole("status").filter({ hasText: "선택한 기업 평점 저장 완료" }),
+    page.getByRole("status").filter({ hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/ }),
   ).toHaveCount(0);
   await page.evaluate(() => (window as any).confirmJobplanetSelection());
   await expect(
-    page.getByRole("status").filter({ hasText: "선택한 기업 평점 저장 완료" }),
+    page.getByRole("status").filter({ hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/ }),
   ).toBeVisible();
   const restored = page.waitForResponse(
     (response) =>

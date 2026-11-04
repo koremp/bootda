@@ -67,10 +67,13 @@ export async function POST(request: Request) {
         try {
           sameCompany = !!previous?.url && canonicalUrl(previous.url) === url;
         } catch {}
-        if (previous?.url === url && ["ok", "linked"].includes(previous.state))
+        const hasRating = body.rating !== undefined;
+        const hasReviewCount = body.reviewCount !== undefined;
+        if (!hasRating && !hasReviewCount && previous?.url === url && ["ok", "linked"].includes(previous.state) && (previous.logoUrl || !body.logoUrl))
           continue;
         const info = {
           ...row.data.jobplanet,
+          logoUrl: sameCompany ? (previous?.logoUrl || body.logoUrl) : body.logoUrl,
           url,
           state: sameCompany && previous?.state === "ok" ? "ok" : "linked",
           ...(!sameCompany
@@ -79,6 +82,11 @@ export async function POST(request: Request) {
                 reviewCount: undefined,
                 checkedAt: undefined,
               }
+            : {}),
+          ...(hasRating ? { rating: body.rating, state: "ok" } : {}),
+          ...(hasReviewCount ? { reviewCount: body.reviewCount } : {}),
+          ...(hasRating || hasReviewCount
+            ? { checkedAt: new Date().toISOString() }
             : {}),
         };
         actions.push({

@@ -95,6 +95,24 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
     const rect=el.getBoundingClientRect();
     return rect.width>0&&rect.height>0&&(!el.checkVisibility||el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
   };
+  const companyLogo=el=>{
+    const area=el.querySelector('[class*="List_table_td_company_logo__"],.apply-board,.col_summary')||el;
+    for(const img of area.querySelectorAll('img')){
+      if(/icon|badge|tracking|pixel/i.test(img.getAttribute('class')||''))continue;
+      for(const raw of [img.currentSrc,img.getAttribute('data-src'),img.getAttribute('data-original'),img.getAttribute('src')]){
+        if(!raw)continue;
+        try{const u=new URL(raw,/^https?:/.test(doc.baseURI)?doc.baseURI:location.href);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!/placeholder|no[_-]?logo|default[_-]?logo|blank\.(gif|png)/i.test(u.pathname))return {logoUrl:u.href};}catch{}
+      }
+    }
+    // Some company cells render logos as CSS backgrounds rather than img elements.
+    for(const node of [area,...area.querySelectorAll('[class*="logo"],[class*="Logo"],.company,.corp')]){
+      const background=node.style.backgroundImage || (!pageDocument ? getComputedStyle(node).backgroundImage : '');
+      const raw=background?.match(/^url\(["']?(.+?)["']?\)$/)?.[1];
+      if(!raw)continue;
+      try{const u=new URL(raw,location.href);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!/placeholder|no[_-]?logo|default[_-]?logo/i.test(u.pathname))return {logoUrl:u.href};}catch{}
+    }
+    return {};
+  };
   const readVisible=el=>{
     if(!readable(el))return '';
     const walker=doc.createTreeWalker(el,NodeFilter.SHOW_TEXT);const parts=[];
@@ -115,7 +133,7 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
       if(!company||!position||!status||!validDate||!Number.isFinite(validDate.getTime())||validDate.toISOString().slice(0,10)!==appliedAt){skipped++;continue;}
       // Supplied DOM has no application ID or posting link. Keep identity stable across status changes.
       const applicationId='wanted-dom:'+JSON.stringify([company.normalize('NFKC'),position.normalize('NFKC'),appliedAt]);
-      records.push({source:'wanted',applicationId,company,position,appliedAt,status,url:'',notes:''});
+      records.push({...companyLogo(el),source:'wanted',applicationId,company,position,appliedAt,status,url:'',notes:''});
     }
     return {records,skipped,source:'wanted',diagnostics:{rows:rows.length,readable:records.length+skipped,skipped},limit:'원티드 현재 페이지 목록 전체를 수집합니다. 여러 페이지는 페이지 이동하며 전체 수집을 사용하세요. 같은 회사·포지션·지원일은 하나의 기록으로 처리합니다.'};
   }
@@ -145,7 +163,7 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
         const u=new URL(link.getAttribute('href'),location.href);
         if(u.protocol==='https:'&&['www.jobkorea.co.kr','jobkorea.co.kr'].includes(u.hostname)&&!u.port&&!u.username&&!u.password&&/^\/Recruit\/GI_Read\/\d+\/?$/i.test(u.pathname))url='https://www.jobkorea.co.kr'+u.pathname;
       }catch{}
-      records.push({source:'jobkorea',applicationId,company,position,appliedAt,status,url,notes:''});
+      records.push({...companyLogo(el),source:'jobkorea',applicationId,company,position,appliedAt,status,url,notes:''});
     }
     return {records,skipped,source:'jobkorea',limit:`잡코리아: 현재 페이지 목록 전체(화면 아래 포함)를 수집합니다. 불완전한 행 ${skipped}개 제외. 다음 페이지는 직접 이동 후 다시 수집하세요. 추천공고·이력서·열람 정보는 제외합니다.`};
   }
@@ -171,13 +189,13 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
           if(/^\/zf_user\/jobs\/view\/\d+\/?$/.test(u.pathname)){postingUrl='https://www.saramin.co.kr'+u.pathname;break;}
         }catch{}
       }
-      records.push({source:'saramin',applicationId,company,position,appliedAt:date.slice(1).join('-'),status,url:postingUrl,notes:''});
+      records.push({...companyLogo(el),source:'saramin',applicationId,company,position,appliedAt:date.slice(1).join('-'),status,url:postingUrl,notes:''});
     }
     return {records,skipped,source:'saramin',statusUnavailable:certificate,limit:certificate?`구직활동 확인서: 현재 페이지에 표시된 목록 전체를 수집합니다(화면 아래 포함). 불완전한 행 ${skipped}개 제외. 신규 상태는 지원완료이며 기존 상태는 유지합니다. 조회 기간과 100개 보기를 설정하세요. 숨김 항목·다음 페이지는 제외됩니다.`:`사용자 제공 HTML 기반 어댑터. 현재 페이지 목록 전체를 수집합니다. 불완전한 행 ${skipped}개 제외.  열람 여부·이름·첨부 문서는 수집하지 않습니다.`};
   }
   if(!local||!adapters[source])throw new Error('실제 사이트 DOM은 검증되지 않았습니다. localhost 샘플 페이지 또는 CSV/직접 입력을 사용하세요.');
   const a=adapters[source], records=[];
-  for(const el of doc.querySelectorAll(a.row)){if(!visible(el))continue;const read=selector=>{const e=el.querySelector(selector);return visible(e)?e.textContent.trim():'';};const company=read(a.company),position=read(a.position);if(!company||!position)continue;records.push({source,applicationId:el.getAttribute('data-application-id')||'',company,position,appliedAt:read(a.date),status:read(a.status),url:'',notes:''});}
+  for(const el of doc.querySelectorAll(a.row)){if(!visible(el))continue;const read=selector=>{const e=el.querySelector(selector);return visible(e)?e.textContent.trim():'';};const company=read(a.company),position=read(a.position);if(!company||!position)continue;records.push({...companyLogo(el),source,applicationId:el.getAttribute('data-application-id')||'',company,position,appliedAt:read(a.date),status:read(a.status),url:'',notes:''});}
   return {records,source,limit:'현재 화면에 보이는 샘플 행과 필드만 수집합니다. 화면 밖·숨김·다음 페이지는 제외됩니다.'};
   } catch (error) {
     // Return a serializable error: Chrome may return null for uncaught exceptions.
