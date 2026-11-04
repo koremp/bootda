@@ -6,12 +6,12 @@
 <details id="usageGuide" class="guide" open>
 <summary>처음 사용하시나요? 사용 순서 보기</summary>
 <ol>
-<li><strong>사람인 지원내역을 열어주세요.</strong> 사람인에 로그인한 뒤 원하는 조회 기간을 설정하세요.</li>
-<li><strong>지원 기록 미리보기를 눌러주세요.</strong> 지원내역은 조회 조건에 맞는 여러 페이지를 읽습니다. 실패하면 페이지 이동 수집을 사용하세요.</li>
+<li><strong>사람인·잡코리아·원티드 지원 현황을 열어주세요.</strong> 해당 사이트에 로그인한 뒤 원하는 조회 기간을 설정하세요.</li>
+<li><strong>지원 기록 미리보기를 눌러주세요.</strong> 사람인·잡코리아·원티드 모두 조회 조건에 맞는 여러 페이지를 자동으로 읽습니다. 원티드는 탭을 이동하며 수집하고, 팝업을 닫아도 계속됩니다. 다른 사이트에서 실패하면 페이지 이동 수집을 사용하세요.</li>
 <li><strong>저장할 항목을 확인하세요.</strong> 새 기록과 변경된 기록 중 체크한 항목만 저장됩니다.</li>
 <li><strong>선택 항목 저장 및 동기화를 눌러주세요.</strong> 연결 계정이 있으면 동기화하고, 없으면 확장에만 저장합니다.</li>
 </ol>
-<p>구직활동 확인서는 조회 기간과 <strong>100개 보기</strong>를 설정하세요. 확인서는 현재 페이지 목록만 읽으며 기존 지원 상태를 유지합니다. 원티드는 샘플 전용입니다.</p>
+<p>구직활동 확인서는 조회 기간과 <strong>100개 보기</strong>를 설정하세요. 확인서는 현재 페이지 목록만 읽으며 기존 지원 상태를 유지합니다. 원티드는 첫 페이지부터 조회 조건을 유지하며 이동하고, 회사명 팝업을 하나씩 열어 공고 URL도 가져옵니다. 수집 중에는 해당 탭을 조작하지 마세요.</p>
 <p class="tip">위 제목을 눌러 안내를 접거나 다시 펼칠 수 있습니다.</p>
 </details>
 <section aria-labelledby="syncHeading">
@@ -34,7 +34,7 @@
 <h3 id="collectHeading">1. 지원 기록 수집</h3>
 <button id="scan" aria-describedby="scanTip" title="현재 조회 조건의 지원 기록을 읽어 미리보기로 보여줍니다. 아직 저장하지 않습니다.">지원 기록 미리보기</button>
 <p id="scanTip" class="tip">먼저 이 버튼을 눌러보세요. 완료될 때까지 팝업을 열어두세요. 이 단계에서는 저장하지 않습니다.</p>
-<button id="navigate" aria-describedby="navigateTip" title="사람인 지원내역 페이지를 직접 이동하며 수집합니다. 팝업을 닫아도 계속됩니다.">페이지 이동하며 전체 수집</button>
+<button id="navigate" aria-describedby="navigateTip" title="사람인·잡코리아·원티드 지원내역 페이지를 직접 이동하며 수집합니다. 팝업을 닫아도 계속됩니다.">페이지 이동하며 전체 수집</button>
 <button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
 <p id="navigateTip" class="tip">미리보기 수집이 실패할 때 사용하세요. 탭이 자동으로 이동하며, 팝업을 닫아도 계속됩니다. 구직활동 확인서에는 사용할 수 없습니다.</p>
 <p id="stopTip" class="tip">중지하면 진행 중인 수집 결과를 버립니다. 이전에 저장한 기록은 유지됩니다.</p>
