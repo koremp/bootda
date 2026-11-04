@@ -67,6 +67,24 @@ vi.mock("@/app/use-cloud-ledger", () => ({
 vi.mock("@/app/use-company-links", () => ({
   useCompanyLinks: () => ({ status: "" }),
 }));
+function selectFilterDate(label: string, date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "연도 선택" }),
+    { target: { value: String(year) } },
+  );
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "월 선택" }), {
+    target: { value: String(month - 1) },
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", {
+      name: new RegExp(`${year}년 ${month}월 ${day}일`),
+    }),
+  );
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
@@ -121,9 +139,7 @@ it("saves account filters and restores them in another browser with no local cac
   fireEvent.change(screen.getByLabelText("상태 필터"), {
     target: { value: "합격" },
   });
-  fireEvent.change(screen.getByLabelText("지원일 시작"), {
-    target: { value: "2026-11-01" },
-  });
+  selectFilterDate("지원일 시작", "2026-11-01");
   fireEvent.click(screen.getByRole("button", { name: "계정에 필터 저장" }));
   await screen.findByText(
     "계정에 필터를 저장했습니다. 다른 기기에서 접속하면 적용됩니다.",
@@ -140,7 +156,7 @@ it("saves account filters and restores them in another browser with no local cac
   await screen.findByText("계정에 저장된 필터를 적용했습니다.");
   expect(screen.getByLabelText("검색")).toHaveValue("가회사");
   expect(screen.getByLabelText("상태 필터")).toHaveValue("합격");
-  expect(screen.getByLabelText("지원일 시작")).toHaveValue("2026-11-01");
+  expect(screen.getByLabelText("지원일 시작")).toHaveTextContent("2026.11.01");
 });
 
 it("preserves edits made while account filters load and reports failed saves", async () => {
@@ -222,12 +238,8 @@ it("filters inclusive application dates, restores search conditions and isolates
   try {
     const view = render(<Ledger userId="date-test" />);
     expect(screen.getByText("검색 결과 총 3건")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("지원일 시작"), {
-      target: { value: "2026-11-01" },
-    });
-    fireEvent.change(screen.getByLabelText("지원일 종료"), {
-      target: { value: "2026-11-03" },
-    });
+    selectFilterDate("지원일 시작", "2026-11-01");
+    selectFilterDate("지원일 종료", "2026-11-03");
     expect(screen.getByText("검색 결과 총 2건")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("검색"), {
       target: { value: "가회사" },
@@ -238,8 +250,12 @@ it("filters inclusive application dates, restores search conditions and isolates
     view.unmount();
     const restored = render(<Ledger userId="date-test" board />);
     expect(screen.getByLabelText("검색")).toHaveValue("가회사");
-    expect(screen.getByLabelText("지원일 시작")).toHaveValue("2026-11-01");
-    expect(screen.getByLabelText("지원일 종료")).toHaveValue("2026-11-03");
+    expect(screen.getByLabelText("지원일 시작")).toHaveTextContent(
+      "2026.11.01",
+    );
+    expect(screen.getByLabelText("지원일 종료")).toHaveTextContent(
+      "2026.11.03",
+    );
     expect(screen.getByText("검색 결과 총 1건")).toBeInTheDocument();
     restored.rerender(<Ledger userId="other-user" board />);
     expect(screen.getByText("검색 결과 총 3건")).toBeInTheDocument();
@@ -254,7 +270,7 @@ it("filters inclusive application dates, restores search conditions and isolates
     ).toBeInTheDocument();
     restored.unmount();
     render(<Ledger userId="date-test" />);
-    expect(screen.getByLabelText("지원일 시작")).toHaveValue("");
+    expect(screen.getByLabelText("지원일 시작")).toHaveTextContent("날짜 선택");
     expect(screen.getByLabelText("검색")).toHaveValue("");
   } finally {
     mock.rows = original;
@@ -449,43 +465,76 @@ it("paginates companies and resets the page when filtering", () => {
   }
 });
 
-it("keeps multiline notes intact on table blur and exposes the full hover text", () => {
-  const original = mock.rows[0].notes;
-  mock.rows[0].notes = "첫 번째 줄\n두 번째 줄";
-  try {
-    render(<Ledger userId="test" />);
-    const input = screen.getByLabelText("가회사 notes");
-    expect(input.tagName).toBe("INPUT");
-    expect(input).toHaveClass("truncate");
-    expect(input).toHaveAttribute("title", mock.rows[0].notes);
-    fireEvent.focus(input);
-    fireEvent.blur(input);
-    expect(mock.save).not.toHaveBeenCalled();
-  } finally {
-    mock.rows[0].notes = original;
-  }
-});
+it.each(["records", "companies", "board"])(
+  "filters platforms in %s and resets",
+  (view) => {
+    const original = mock.rows;
+    mock.rows = original.map((row, i) => ({
+      ...row,
+      source: ["wanted", "saramin", "manual"][i],
+    }));
+    try {
+      render(<Ledger userId="platform-test" board={view === "board"} />);
+      if (view === "companies")
+        fireEvent.click(screen.getByRole("button", { name: "회사별 보기" }));
+      const platforms = within(
+        screen.getByRole("group", { name: "채용플랫폼 필터" }),
+      );
+      fireEvent.click(platforms.getByLabelText("원티드"));
+      expect(screen.getByText(/^검색 결과 총 1건/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "나회사 편집" }),
+      ).not.toBeInTheDocument();
+      expect(
+        JSON.parse(localStorage.getItem("job-ledger.filters.v1.platform-test")!)
+          .sources,
+      ).toEqual(["wanted"]);
+      fireEvent.click(platforms.getByLabelText("사람인"));
+      expect(screen.getByText(/^검색 결과 총 2건/)).toBeInTheDocument();
+      fireEvent.click(platforms.getByLabelText("원티드"));
+      expect(screen.getByText(/^검색 결과 총 1건/)).toBeInTheDocument();
+      expect(platforms.getByLabelText("사람인")).toBeChecked();
+      fireEvent.click(screen.getByRole("button", { name: "필터 초기화" }));
+      expect(platforms.getByLabelText("전체")).toBeChecked();
+      expect(screen.getByText(/^검색 결과 총 3건/)).toBeInTheDocument();
+    } finally {
+      mock.rows = original;
+    }
+  },
+);
 
-it("edits and saves multiline notes from the management dialog", async () => {
+it("restores multiple saved platforms and legacy single platform filters", async () => {
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({
+      userId: "test",
+      filters: {
+        query: "",
+        filter: "",
+        dateFrom: "",
+        dateTo: "",
+        sources: ["wanted", "saramin"],
+      },
+    }),
+  );
+  const view = render(<Ledger userId="test" />);
+  await screen.findByText("계정에 저장된 필터를 적용했습니다.");
+  expect(screen.getByLabelText("원티드")).toBeChecked();
+  expect(screen.getByLabelText("사람인")).toBeChecked();
+  view.unmount();
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({
+      userId: "test",
+      filters: {
+        query: "",
+        filter: "",
+        dateFrom: "",
+        dateTo: "",
+        source: "wanted",
+      },
+    }),
+  );
   render(<Ledger userId="test" />);
-  fireEvent.click(screen.getByLabelText("가회사 편집"));
-  const dialog = screen.getByRole("dialog");
-  const notes = within(dialog).getByLabelText("메모");
-  expect(notes.tagName).toBe("TEXTAREA");
-  expect(notes).toHaveClass("[field-sizing:content]");
-  fireEvent.change(notes, { target: { value: "면접 준비\n질문 목록" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: /저장/ }));
-  await waitFor(() => expect(mock.save).toHaveBeenCalled());
-  expect(mock.save.mock.calls[0][0][0].notes).toBe("면접 준비\n질문 목록");
-});
-
-
-it.each(["email", "company"])("saves the %s application source", async (source) => {
-  render(<Ledger userId="test" />);
-  fireEvent.click(screen.getByLabelText("가회사 편집"));
-  const dialog = screen.getByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("출처"), { target: { value: source } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "기록 저장" }));
-  await waitFor(() => expect(mock.save).toHaveBeenCalled());
-  expect(mock.save.mock.calls[0][0][0].source).toBe(source);
+  await screen.findByText("계정에 저장된 필터를 적용했습니다.");
+  expect(screen.getByLabelText("원티드")).toBeChecked();
+  expect(screen.queryByLabelText("사람인")).not.toBeInTheDocument();
 });

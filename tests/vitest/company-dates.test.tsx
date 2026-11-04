@@ -34,11 +34,13 @@ it("offers independent company/date expansion triggers", () => {
 });
 it("counts every application and separates platforms before dates", () => {
   const { container } = render(
-    <CompanyApplicationsTree rows={[
-      ...rows,
-      { ...rows[1], source: "wanted", position: "백엔드" },
-      { ...rows[1], source: "manual", applicationId: "5" },
-    ]} />,
+    <CompanyApplicationsTree
+      rows={[
+        ...rows,
+        { ...rows[1], source: "wanted", position: "백엔드" },
+        { ...rows[1], source: "manual", applicationId: "5" },
+      ]}
+    />,
   );
   expect(screen.getByText("총 6회 지원 · 3개 플랫폼")).toBeInTheDocument();
   expect(screen.getByText("사람인 4회")).toBeInTheDocument();
@@ -46,7 +48,9 @@ it("counts every application and separates platforms before dates", () => {
   expect(screen.getByText("직접 추가 1회")).toBeInTheDocument();
   const platforms = container.querySelectorAll("details.group\\/platform");
   expect(platforms).toHaveLength(3);
-  const wanted = Array.from(platforms).find((node) => node.querySelector("summary")?.textContent?.includes("원티드"))!;
+  const wanted = Array.from(platforms).find((node) =>
+    node.querySelector("summary")?.textContent?.includes("원티드"),
+  )!;
   expect(wanted.textContent).toContain("2026-11-02");
   expect(wanted.textContent).toContain("백엔드");
   expect(wanted.textContent).not.toContain("디자인");
@@ -55,4 +59,10 @@ it("encodes special characters into the Jobplanet search query", () => {
   expect(new URL(jobplanetSearch("A&B 회사")).searchParams.get("query")).toBe(
     "A&B 회사",
   );
+});
+
+it("normalizes legal forms and aliases in the website's Jobplanet link", () => {
+  const url = new URL(jobplanetSearch("아타드(주)(Atad Corp.)"));
+  expect(url.pathname).toBe("/search/companies");
+  expect(url.searchParams.get("query")).toBe("아타드");
 });
