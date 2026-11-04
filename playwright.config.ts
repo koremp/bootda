@@ -15,7 +15,9 @@ export default defineConfig({
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: "pnpm exec next dev tests/e2e-app --webpack -H 127.0.0.1 -p 3110",
+    // A production server keeps Fast Refresh from resetting state mid-test.
+    command:
+      "pnpm exec next build tests/e2e-app --webpack && pnpm exec next start tests/e2e-app -H 127.0.0.1 -p 3110",
     url: "http://127.0.0.1:3110",
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

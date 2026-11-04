@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { useCloudLedger } from "./use-cloud-ledger";
+import { useCloudLedger, type CloudRow } from "./use-cloud-ledger";
 import {
   fields,
   key,
@@ -70,7 +70,7 @@ import { CompanyApplicationsTree } from "@/components/company-applications-tree"
 import CompanyDialog from "./company-dialog";
 import { CompanyLogo } from "@/components/company-logo";
 import { PersonalRatingSelect } from "@/components/personal-rating-select";
-import { parseLedgerFilters } from "@/lib/ledger-filters";
+import { parseLedgerFilters, validFilterDate } from "@/lib/ledger-filters";
 import { applicationSources, sourceLabel } from "@/lib/application-sources";
 const labels: Record<string, string> = {
   source: "출처",
@@ -324,7 +324,9 @@ export default function Ledger({
     [changes, setChanges] = useState<Change[]>([]),
     [selected, setSelected] = useState<string[]>([]),
     [checked, setChecked] = useState<string[]>([]),
-    [editor, setEditor] = useState<{ row: Row; index: number } | null>(null),
+    [editor, setEditor] = useState<{ row: CloudRow; index: number } | null>(
+      null,
+    ),
     [company, setCompany] = useState<string | null>(null),
     [dropTarget, setDropTarget] = useState(""),
     [pendingDelete, setPendingDelete] = useState<{
@@ -375,7 +377,7 @@ export default function Ledger({
     const text = (name: string) =>
       typeof saved[name] === "string" ? (saved[name] as string) : "";
     const date = (name: string) =>
-      /^\d{4}-\d{2}-\d{2}$/.test(text(name)) ? text(name) : "";
+      validFilterDate(text(name)) ? text(name) : "";
     setSearchInput(text("query"));
     setQuery(text("query"));
     setFilter(text("filter"));
@@ -386,8 +388,11 @@ export default function Ledger({
           ? [text("source")]
           : [],
     );
-    setDateFrom(date("dateFrom"));
-    setDateTo(date("dateTo"));
+    const from = date("dateFrom"),
+      to = date("dateTo");
+    const reversed = !!from && !!to && from > to;
+    setDateFrom(reversed ? "" : from);
+    setDateTo(reversed ? "" : to);
     setRepeatedOnly(saved.repeatedOnly === true);
     setFiltersOwner(userId);
     if (summaryReset) {
@@ -704,8 +709,17 @@ export default function Ledger({
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  async function update(index: number, patch: Partial<Row>) {
+  async function update(original: CloudRow, patch: Partial<Row>) {
     try {
+      const index = rows.findIndex((row) => key(row) === key(original));
+      if (
+        index < 0 ||
+        rows[index].revision !== original.revision ||
+        JSON.stringify(rows[index]) !== JSON.stringify(original)
+      )
+        throw Error(
+          "편집 중 기록이 변경되었거나 삭제되었습니다. 창을 닫고 최신 기록을 다시 편집해주세요.",
+        );
       const updated = normalize({ ...rows[index], ...patch });
       if (rows.some((r, i) => i !== index && key(r) === key(updated)))
         throw Error("이미 같은 지원 기록이 있습니다.");
@@ -1819,7 +1833,7 @@ export default function Ledger({
                           )}
                           value={r.status}
                           onChange={(e) =>
-                            void update(i, { status: e.target.value })
+                            void update(r, { status: e.target.value })
                           }
                         >
                           {!statusOptions.includes(r.status) && (
@@ -1869,7 +1883,7 @@ export default function Ledger({
                             if (
                               e.target.value !== r.notes.replace(/[\r\n]/g, "")
                             )
-                              void update(i, { notes: e.target.value });
+                              void update(r, { notes: e.target.value });
                           }}
                           onKeyDown={(e) => {
                             if (
@@ -2095,7 +2109,7 @@ export default function Ledger({
           row={editor.row}
           onClose={() => setEditor(null)}
           onSave={(r) =>
-            editor.index < 0 ? save([...rows, r]) : update(editor.index, r)
+            editor.index < 0 ? save([...rows, r]) : update(editor.row, r)
           }
         />
       )}

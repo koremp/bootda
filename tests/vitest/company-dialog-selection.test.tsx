@@ -177,3 +177,70 @@ it("can dismiss with Escape during an existing batch without starting another lo
   );
   expect(close).toHaveBeenCalledOnce();
 });
+
+it("keeps refreshed company metadata when saving a draft note from an open dialog", async () => {
+  const save = vi.fn(async (_info: any) => true);
+  const props = { company: "샘플", count: 1, onSave: save, onClose: () => {} };
+  const { rerender } = render(
+    <CompanyDialog
+      {...props}
+      initial={{ state: "unlinked", personalRating: 2, note: "이전 메모" }}
+      searchInProgress
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("리뷰 확인 메모"), {
+    target: { value: "작성 중인 메모" },
+  });
+  const refreshed = {
+    state: "ok",
+    rating: 4.5,
+    reviewCount: 30,
+    url: "https://www.jobplanet.co.kr/companies/123",
+    personalRating: 3,
+    note: "서버 메모",
+  };
+  rerender(<CompanyDialog {...props} initial={refreshed} />);
+  expect(screen.getByLabelText("잡플래닛 별점 (0–5)")).toHaveValue(4.5);
+  expect(screen.getByLabelText("주관적 별점 (0–5)")).toHaveValue(3);
+  expect(screen.getByLabelText("리뷰 확인 메모")).toHaveValue("작성 중인 메모");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "별점·메모 저장" }));
+  });
+  expect(save).toHaveBeenCalledWith({ ...refreshed, note: "작성 중인 메모" });
+});
+
+it("clears obsolete remote fields while retaining a draft personal rating", async () => {
+  const save = vi.fn(async (_info: any) => true);
+  const props = { company: "샘플", count: 1, onSave: save, onClose: () => {} };
+  const { rerender } = render(
+    <CompanyDialog
+      {...props}
+      initial={{
+        state: "ok",
+        rating: 4,
+        url: "https://www.jobplanet.co.kr/companies/123",
+        personalRating: 2,
+      }}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("주관적 별점 (0–5)"), {
+    target: { value: "2.5" },
+  });
+  rerender(
+    <CompanyDialog
+      {...props}
+      initial={{ state: "missing", personalRating: 3 }}
+    />,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "별점·메모 저장" }));
+  });
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      state: "missing",
+      rating: undefined,
+      url: undefined,
+      personalRating: 2.5,
+    }),
+  );
+});
