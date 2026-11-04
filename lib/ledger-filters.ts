@@ -8,6 +8,14 @@ export type LedgerFilters = {
   repeatedOnly?: boolean;
 };
 
+export function validFilterDate(value: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
+}
+
 export function parseLedgerFilters(value: unknown): LedgerFilters {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw Error("필터 형식이 올바르지 않습니다.");
@@ -25,13 +33,7 @@ export function parseLedgerFilters(value: unknown): LedgerFilters {
   };
   const date = (name: string) => {
     const v = text(name, 10);
-    if (
-      v &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(v) ||
-        !Number.isFinite(Date.parse(v)) ||
-        new Date(v).toISOString().slice(0, 10) !== v)
-    )
-      throw Error("유효한 날짜를 입력하세요.");
+    if (v && !validFilterDate(v)) throw Error("유효한 날짜를 입력하세요.");
     return v;
   };
   if (

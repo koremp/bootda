@@ -121,7 +121,9 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
         onMessage: {
           addListener: (listener: any) => {
             (window as any).confirmJobplanetSelection = () => {
-              const request = messages.find((m) => m.type === "lookupJobplanet");
+              const request = messages.find(
+                (m) => m.type === "lookupJobplanet",
+              );
               listener(
                 {
                   type: "jobplanetSelectionResult",
@@ -149,8 +151,12 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
     };
   });
   await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
-  expect(await page.evaluate(() => (window as any).jobplanetMessages)).toEqual([]);
-  await page.getByRole("button", { name: "미연결 회사 평점 검색", exact: true }).click();
+  expect(await page.evaluate(() => (window as any).jobplanetMessages)).toEqual(
+    [],
+  );
+  await page
+    .getByRole("button", { name: "미연결 회사 평점 검색", exact: true })
+    .click();
   await page.getByRole("button", { name: "검색 시작", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
@@ -163,11 +169,19 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
       },
     ]);
   await expect(
-    page.getByRole("status").filter({ hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/ }),
+    page
+      .getByRole("status")
+      .filter({
+        hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/,
+      }),
   ).toHaveCount(0);
   await page.evaluate(() => (window as any).confirmJobplanetSelection());
   await expect(
-    page.getByRole("status").filter({ hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/ }),
+    page
+      .getByRole("status")
+      .filter({
+        hasText: /선택한 기업 평점 저장 완료|잡플래닛 평점 검색 완료/,
+      }),
   ).toBeVisible();
   const restored = page.waitForResponse(
     (response) =>
@@ -577,4 +591,59 @@ test("confirms a search before starting and allows closing company details durin
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).companyLookups)).toBe(1);
+});
+test("confirmed company search saves selected metadata and retains it after reload", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).companyLookups = 0;
+    document.addEventListener("boot-jobplanet-request", (event) => {
+      const request = JSON.parse((event as CustomEvent).detail);
+      if (request.input.company) (window as any).companyLookups++;
+      document.dispatchEvent(
+        new CustomEvent("boot-jobplanet-response", {
+          detail: JSON.stringify({
+            id: request.id,
+            result: request.input.action
+              ? { state: "ready" }
+              : {
+                  state: "ok",
+                  matched: true,
+                  name: "샘플기업",
+                  url: "https://www.jobplanet.co.kr/companies/123",
+                  rating: 4.1,
+                  reviewCount: 20,
+                },
+          }),
+        }),
+      );
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "미연결 회사 평점 검색", exact: true }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).companyLookups)).toBe(0);
+  await page
+    .getByRole("button", { name: "미연결 회사 평점 검색", exact: true })
+    .click();
+  const confirmation = page.getByRole("region", {
+    name: "잡플래닛 검색 시작 확인",
+  });
+  await expect(confirmation).toContainText("1개 회사");
+  expect(await page.evaluate(() => (window as any).companyLookups)).toBe(0);
+  await confirmation
+    .getByRole("button", { name: "검색 시작", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "4.1/20개", exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    page.getByRole("status").filter({ hasText: "잡플래닛 평점 검색 완료" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => (window as any).companyLookups)).toBe(1);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "4.1/20개", exact: true }),
+  ).toHaveCount(2);
 });

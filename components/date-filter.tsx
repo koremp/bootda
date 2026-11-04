@@ -8,6 +8,7 @@ import { Popover } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
+import { validFilterDate } from "@/lib/ledger-filters";
 
 export function DateFilter({
   label,
@@ -25,7 +26,9 @@ export function DateFilter({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = value ? parseISO(value) : undefined;
+  const selected = validFilterDate(value) ? parseISO(value) : undefined;
+  min = min && validFilterDate(min) ? min : undefined;
+  max = max && validFilterDate(max) ? max : undefined;
   const today = format(new Date(), "yyyy-MM-dd");
   const upperBound = maxToday && (!max || max > today) ? today : max;
 

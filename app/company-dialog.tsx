@@ -38,6 +38,27 @@ export default function CompanyDialog({
     [candidates, setCandidates] = useState<{ name: string; url: string }[]>([]);
   const latestInfo = useRef(info);
   latestInfo.current = info;
+  const initialSnapshot = JSON.stringify(initial || { state: "unlinked" });
+  const previousInitial = useRef(initialSnapshot);
+  useEffect(() => {
+    const previous = JSON.parse(previousInitial.current) as CompanyInfo;
+    const incoming = JSON.parse(initialSnapshot) as CompanyInfo;
+    previousInitial.current = initialSnapshot;
+    // Refresh untouched fields without discarding edits made in the open dialog.
+    setInfo((draft) => {
+      let next = { ...draft };
+      const fields = new Set([
+        ...Object.keys(previous),
+        ...Object.keys(incoming),
+      ]);
+      for (const field of fields) {
+        const name = field as keyof CompanyInfo;
+        if (draft[name] === previous[name])
+          next = { ...next, [name]: incoming[name] };
+      }
+      return next;
+    });
+  }, [initialSnapshot]);
   useEffect(() => {
     active.current = true;
     ref.current?.showModal();
