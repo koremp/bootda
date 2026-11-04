@@ -48,6 +48,7 @@ import {
   BriefcaseBusiness,
   MessagesSquare,
   Trophy,
+  CircleMinus,
   Trash2,
   ExternalLink,
   Star,
@@ -353,13 +354,17 @@ export default function Ledger({
   useEffect(() => {
     searchUpdate.current.cancel();
     const session = ++filterSession.current;
-    filterEdits.current = 0;
+    const summaryReset =
+      new URLSearchParams(window.location.search).get("summary") === "all";
+    filterEdits.current = summaryReset ? 1 : 0;
     setAccountFilterSaving(false);
     setAccountFilterMessage("계정에 저장된 필터를 불러오는 중…");
     let saved: Record<string, unknown> = {};
     try {
       const value = JSON.parse(
-        localStorage.getItem(`job-ledger.filters.v1.${userId}`) || "{}",
+        summaryReset
+          ? "{}"
+          : localStorage.getItem(`job-ledger.filters.v1.${userId}`) || "{}",
       );
       if (value && typeof value === "object" && !Array.isArray(value))
         saved = value;
@@ -385,6 +390,9 @@ export default function Ledger({
     setDateTo(date("dateTo"));
     setRepeatedOnly(saved.repeatedOnly === true);
     setFiltersOwner(userId);
+    if (summaryReset) {
+      setAccountFilterMessage("전체 회사를 표시합니다.");
+    }
     let active = true;
     void (async () => {
       try {
@@ -749,6 +757,21 @@ export default function Ledger({
     });
   }
   const currentCompany = company ? companyGroups.get(company) : null;
+  function showSummary(status: string, companies = false) {
+    editFilters();
+    searchUpdate.current.cancel();
+    setSearchInput("");
+    setQuery("");
+    setFilter(status);
+    setSources([]);
+    setDateFrom("");
+    setDateTo("");
+    setRepeatedOnly(false);
+    setPage(1);
+    if (companies && board)
+      window.location.assign("/?view=companies&summary=all");
+    else setTab(companies ? "companies" : "records");
+  }
   return (
     <main className="mx-auto max-w-[1480px] px-5 py-9 md:px-10 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-5">
@@ -776,6 +799,7 @@ export default function Ledger({
         {[
           {
             label: "전체 지원",
+            filter: "",
             value: rows.length,
             unit: "건",
             icon: BriefcaseBusiness,
@@ -783,6 +807,8 @@ export default function Ledger({
           },
           {
             label: "지원한 회사",
+            filter: "",
+            companies: true,
             value: groups.length,
             unit: "곳",
             icon: Building2,
@@ -790,6 +816,7 @@ export default function Ledger({
           },
           {
             label: "면접 진행",
+            filter: "면접 진행 전체",
             value: rows.filter((r) => stageFor(r.status) === "면접예정").length,
             unit: "건",
             icon: MessagesSquare,
@@ -797,23 +824,34 @@ export default function Ledger({
           },
           {
             label: "불합격",
+            filter: "불합격 전체",
             value: rows.filter((r) => stageFor(r.status) === "불합격").length,
             unit: "건",
-            icon: X,
+            icon: CircleMinus,
             hint: "서류 · 면접 단계별 결과를 확인해요",
           },
           {
             label: "최종 합격",
+            filter: "합격",
             value: rows.filter((r) => stageFor(r.status) === "합격").length,
             unit: "건",
             icon: Trophy,
             hint: "새로운 시작을 응원해요",
           },
         ].map((stat, i) => (
-          <Card
+          <button
+            type="button"
             key={stat.label}
+            onClick={() => showSummary(stat.filter, stat.companies)}
+            aria-label={`${stat.label} 보기`}
+            aria-pressed={
+              filter === stat.filter &&
+              (stat.companies
+                ? !board && tab === "companies"
+                : board || tab === "records")
+            }
             className={cn(
-              "gap-0 border p-5 shadow-none",
+              "rounded-xl bg-card text-card-foreground gap-0 border p-5 text-left shadow-none transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/50",
               i === 4 && "border-[#dde6d5] bg-[#edf2e7]",
             )}
           >
@@ -832,7 +870,7 @@ export default function Ledger({
             <p className="mt-3 text-[10px] text-muted-foreground">
               {stat.hint}
             </p>
-          </Card>
+          </button>
         ))}
       </section>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b">
@@ -995,23 +1033,31 @@ export default function Ledger({
           )}
           {autoLinks.paused ? (
             <>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => requestCompanySearch()}
-            >
-              미연결 회사 평점 검색
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!ready || saving || !groups.some((g) => g.rows.some((r) => r.jobplanet?.url))}
-              onClick={() => requestCompanySearch(
-                groups.filter((g) => g.rows.some((r) => r.jobplanet?.url)).map((g) => g.id),
-              )}
-            >
-              연결한 회사 평점·리뷰 수 갱신
-            </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => requestCompanySearch()}
+              >
+                미연결 회사 평점 검색
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={
+                  !ready ||
+                  saving ||
+                  !groups.some((g) => g.rows.some((r) => r.jobplanet?.url))
+                }
+                onClick={() =>
+                  requestCompanySearch(
+                    groups
+                      .filter((g) => g.rows.some((r) => r.jobplanet?.url))
+                      .map((g) => g.id),
+                  )
+                }
+              >
+                연결한 회사 평점·리뷰 수 갱신
+              </Button>
             </>
           ) : (
             <Button variant="ghost" size="xs" onClick={autoLinks.pause}>
