@@ -12,17 +12,21 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import DeleteAccountDialog from "./delete-account-dialog";
+import EditAccountDialog from "./edit-account-dialog";
 import { createClient } from "../lib/supabase/client";
 export default function AccountControls({
   email,
   userId,
+  canChangePassword = false,
 }: {
   email: string;
   userId: string;
+  canChangePassword?: boolean;
 }) {
   const [error, setError] = useState(""),
     [deleting, setDeleting] = useState(false);
   const finishingDeletion = useRef(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     const {
       data: { subscription },
@@ -80,6 +84,10 @@ export default function AccountControls({
                   {email}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setEditing(true)}>
+                  <UserRound />
+                  회원정보 수정
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void logout()}>
                   <LogOut />
                   로그아웃
@@ -106,6 +114,14 @@ export default function AccountControls({
           userId={userId}
           onClose={() => setDeleting(false)}
           onDeleted={deleted}
+        />
+      )}
+      {editing && (
+        <EditAccountDialog
+          email={email}
+          userId={userId}
+          canChangePassword={canChangePassword}
+          onClose={() => setEditing(false)}
         />
       )}
     </>
