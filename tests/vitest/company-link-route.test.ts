@@ -87,6 +87,28 @@ function request(body: any, origin = "https://boot-da.vercel.app") {
     body: JSON.stringify(body),
   });
 }
+it.each([1020, 0])("saves the company page rating and %i reviews for every matching application", async (reviewCount) => {
+  const { POST } = await import("@/app/api/company-link/route");
+  const response = await POST(request({
+    company: "샘플", expectedUserId: "user-a",
+    url: "https://www.jobplanet.co.kr/companies/123", rating: 0, reviewCount,
+  }));
+  expect(response.status).toBe(200);
+  const actions = mocks.rpc.mock.calls[0][1].p_rows;
+  expect(actions).toHaveLength(2);
+  for (const action of actions) expect(action.data.jobplanet).toMatchObject({
+    state: "ok", rating: 0, reviewCount, checkedAt: expect.any(String),
+  });
+});
+it("rejects invalid review counts without saving", async () => {
+  const { POST } = await import("@/app/api/company-link/route");
+  const response = await POST(request({
+    company: "샘플", expectedUserId: "user-a",
+    url: "https://www.jobplanet.co.kr/companies/123", rating: 4, reviewCount: -1,
+  }));
+  expect(response.status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
 it("links all dates and positions in the same company while preserving notes and status", async () => {
   const { POST } = await import("@/app/api/company-link/route");
   const response = await POST(

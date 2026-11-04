@@ -2,7 +2,14 @@ import type { DiscoveryResult } from "./jobplanet.mjs";
 
 // The extension performs requests inside Jobplanet's own browser session.
 function extensionRequest(input: {
-  action?: "ping";
+  action?: "ping" | "progress";
+  progress?: {
+    total: number;
+    completed: number;
+    current: number;
+    label: string;
+  };
+  postings?: { title: string; url: string }[];
   company?: string;
   url?: string;
 }): Promise<DiscoveryResult> {
@@ -57,9 +64,25 @@ function extensionRequest(input: {
 }
 
 export async function lookupJobplanet(input: {
+  postings?: { title: string; url: string }[];
   company?: string;
   url?: string;
+  progress?: {
+    total: number;
+    completed: number;
+    current: number;
+    label: string;
+  };
 }): Promise<DiscoveryResult> {
   await extensionRequest({ action: "ping" });
   return extensionRequest(input);
+}
+
+export function publishJobplanetProgress(progress: {
+  total: number;
+  completed: number;
+  current: number;
+  label: string;
+}) {
+  void extensionRequest({ action: "progress", progress }).catch(() => {});
 }
