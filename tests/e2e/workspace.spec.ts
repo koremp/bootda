@@ -44,18 +44,6 @@ async function mockApi(page: Page) {
     }
     return route.fulfill({ json: { result: {}, userId: "e2e-user" } });
   });
-  await page.route("**/api/jobplanet", (route) =>
-    route.fulfill({
-      json: {
-        state: "ok",
-        matched: true,
-        url: "https://www.jobplanet.co.kr/companies/123",
-        name: "샘플기업",
-        rating: 4.1,
-        reviewCount: 20,
-      },
-    }),
-  );
 }
 test.beforeEach(async ({ page }) => mockApi(page));
 test("login form validates fields and changes signup mode", async ({
@@ -81,12 +69,9 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
-  // The completion banner disappears once every company is linked.
-  // Wait for the saved ratings before opening a revision-sensitive dialog.
-  await expect(page.getByRole("button", { name: "4.1", exact: true })).toHaveCount(2);
   await expect(
-    page.getByRole("status").filter({ hasText: "모든 변경사항 저장됨" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
+  ).toHaveCount(2);
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -108,17 +93,9 @@ test("deletion requires local modal approval and supports cancellation", async (
   ).toHaveCount(1);
   expect(browserDialogs).toBe(0);
 });
-test("kanban updates application status and automatically links the company", async ({
+test("kanban saves status and the explicitly selected Jobplanet rating", async ({
   page,
 }) => {
-  const companySaved = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/applications") &&
-      response.request().method() === "POST" &&
-      response.request().postDataJSON().records.some(
-        (record: any) => record.data?.jobplanet?.rating === 4.1,
-      ),
-  );
   await page.goto("/kanban");
   await expect(
     page.getByRole("heading", { name: "한눈에 보는 지원 여정." }),
@@ -126,11 +103,71 @@ test("kanban updates application status and automatically links the company", as
   const card = page.locator("article").filter({ hasText: "프론트엔드" });
   await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
   await expect(card.getByLabel("샘플기업 지원 상태")).toHaveValue("합격");
-  await companySaved;
+  await page.evaluate(() => {
+    const messages: any[] = [];
+    (window as any).jobplanetMessages = messages;
+    (window as any).chrome = {
+      runtime: {
+        id: "e2e-extension",
+        onMessage: {
+          addListener: (listener: any) => {
+            (window as any).confirmJobplanetSelection = () => {
+              const request = messages.find((m) => m.type === "lookupJobplanet");
+              listener(
+                {
+                  type: "jobplanetSelectionResult",
+                  id: request.requestId,
+                  result: {
+                    state: "ok",
+                    matched: true,
+                    url: "https://www.jobplanet.co.kr/companies/123",
+                    rating: 4.1,
+                  },
+                },
+                { id: "e2e-extension" },
+                () => {},
+              );
+            };
+          },
+        },
+        sendMessage: async (message: any) => {
+          messages.push(message);
+          return message.type === "jobplanetBridgePing"
+            ? { ok: true, version: "e2e" }
+            : { pending: true };
+        },
+      },
+    };
+  });
+  await page.addScriptTag({ path: "extension/jobplanet-webapp.js" });
+  expect(await page.evaluate(() => (window as any).jobplanetMessages)).toEqual([]);
+  await page.getByRole("button", { name: "잡플래닛 평점 검색", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).jobplanetMessages))
+    .toEqual([
+      { type: "jobplanetBridgePing" },
+      {
+        type: "lookupJobplanet",
+        input: { company: "샘플기업" },
+        requestId: expect.any(String),
+      },
+    ]);
   await expect(
-    page.getByRole("status").filter({ hasText: "모든 변경사항 저장됨" }),
+    page.getByRole("status").filter({ hasText: "선택한 기업 평점 저장 완료" }),
+  ).toHaveCount(0);
+  await page.evaluate(() => (window as any).confirmJobplanetSelection());
+  await expect(
+    page.getByRole("status").filter({ hasText: "선택한 기업 평점 저장 완료" }),
   ).toBeVisible();
+  const restored = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/applications") &&
+      response.request().method() === "GET",
+  );
   await page.reload();
+  const { records } = await (await restored).json();
+  expect(records).toHaveLength(2);
+  expect(records.every((row: any) => row.jobplanet?.rating === 4.1)).toBe(true);
   await expect(
     page
       .locator("article")
