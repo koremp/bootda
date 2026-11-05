@@ -110,7 +110,7 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
 }) => {
   await page.goto("/kanban");
   await expect(
-    page.getByRole("heading", { name: "한눈에 보는 지원 여정." }),
+    page.getByRole("heading", { name: "지원 현황" }),
   ).toBeVisible();
   const card = page.locator("article").filter({ hasText: "프론트엔드" });
   await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
