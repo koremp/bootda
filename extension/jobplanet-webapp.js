@@ -1,16 +1,28 @@
+(() => {
+// Installation recovery can inject this bridge into an already loaded page.
+if (globalThis.__bootdaWebappBridge === chrome.runtime) return;
+globalThis.__bootdaWebappBridge = chrome.runtime;
+const contextActive = () => {
+  try { return !!chrome.runtime.id; } catch { return false; }
+};
+const connectionError = (error) => /extension context invalidated/i.test(error?.message || String(error))
+  ? "확장 프로그램이 업데이트되어 연결이 끊겼습니다. 붙다 페이지를 새로고침한 뒤 평점 검색을 다시 눌러주세요."
+  : error.message || String(error);
 const pendingJobplanetRequests = new Set();
 document.addEventListener("boot-applications-request", async (event) => {
+  if (!contextActive()) return;
   let request;
   try { request = JSON.parse(event.detail); } catch { return; }
-  if (typeof request?.id !== "string" || !["startApplicationCollection", "applicationCollectionStatus", "stopApplicationCollection"].includes(request.input?.type)) return;
+  if (typeof request?.id !== "string" || !["applicationCollectionPing", "startApplicationCollection", "applicationCollectionStatus", "stopApplicationCollection"].includes(request.input?.type)) return;
   let response;
   try { response = await chrome.runtime.sendMessage(request.input); }
-  catch (error) { response = { error: error.message || String(error) }; }
+  catch (error) { response = { error: connectionError(error) }; }
   document.dispatchEvent(new CustomEvent("boot-applications-response", {
     detail: JSON.stringify({ id: request.id, response: response || { error: "확장을 업데이트하고 새로고침해주세요." } }),
   }));
 });
 chrome.runtime.onMessage?.addListener((message, sender, respond) => {
+  if (!contextActive()) return;
   if (
     sender.id !== chrome.runtime.id ||
     message.type !== "jobplanetSelectionResult"
@@ -34,6 +46,7 @@ chrome.runtime.onMessage?.addListener((message, sender, respond) => {
 });
 // The web app supplies a company label, never an account id or a credential.
 document.addEventListener("boot-jobplanet-request", async (event) => {
+  if (!contextActive()) return;
   let request;
   try {
     request = JSON.parse(event.detail);
@@ -67,12 +80,13 @@ document.addEventListener("boot-jobplanet-request", async (event) => {
     );
   } catch (error) {
     pendingJobplanetRequests.delete(id);
-    reply({ error: error.message || String(error) });
+    reply({ error: connectionError(error) });
   }
 });
 document.addEventListener(
   "click",
   async (event) => {
+    if (!contextActive()) return;
     const link =
       event.target instanceof Element
         ? event.target.closest(
@@ -115,9 +129,10 @@ document.addEventListener(
         });
         document.body.append(notice);
       }
-      notice.textContent = error.message || String(error);
+      notice.textContent = connectionError(error);
       setTimeout(() => notice.remove(), 8000);
     }
   },
   true,
 );
+})();

@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Extension versioning
+
+Whenever modifying the Chrome extension, increment `extension/manifest.json`'s version for each completed change and record the change in `docs/extension-release-notes.md`. Use a patch increment for fixes unless a larger version increment is warranted.

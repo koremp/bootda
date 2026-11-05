@@ -233,3 +233,18 @@ test('collects company logos in each supported application row, including lazy i
   w.document.querySelector(selector).style.backgroundImage='url(https://images.example/background.png)';assert.equal(w.extractVisibleApplications().records[0].logoUrl,'https://images.example/background.png');w.close();
  }
 });
+
+
+test('Wanted reads supplied summary totals without confusing all applications with selected rejection count',()=>{
+ const summary='<ul class="Summary_Summary__example"><li><a href="/status/applications/applied"><dl><dt>88</dt><dd>전체</dd></dl></a></li><li><a href="/status/applications/applied?status=reject"><dl><dt>81</dt><dd>불합격</dd></dl></a></li><li><a href="/status/applications/applied?status=pass"><dl><dt>0</dt><dd>서류 통과</dd></dl></a></li></ul>';
+ for(const [query,planned] of [['',88],['?status=reject',81],['?status=pass',0],['?q=개발',null],['?status=reject&start_date=2026-01-01',null]]){
+  const w=fixture('wanted-dom','https://www.wanted.co.kr/status/applications/applied'+query);
+  w.document.body.insertAdjacentHTML('afterbegin',summary);
+  const result=w.extractVisibleApplications();
+  assert.equal(result.totalApplications,88);assert.equal(result.plannedTotal,planned);w.close();
+ }
+ const w=fixture('wanted-dom','https://www.wanted.co.kr/status/applications/applied');
+ assert.equal(w.extractVisibleApplications().plannedTotal,null);
+ w.document.body.insertAdjacentHTML('afterbegin',summary.replace('88','1,234'));
+ assert.equal(w.extractVisibleApplications().plannedTotal,1234);w.close();
+});

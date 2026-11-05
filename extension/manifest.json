@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "붙다 · BootDa",
-  "version": "1.11.9",
+  "version": "1.11.14",
   "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
   "permissions": [
     "activeTab",
