@@ -135,7 +135,23 @@ function extractVisibleApplications(allPages=false, pageDocument=null) {
       const applicationId='wanted-dom:'+JSON.stringify([company.normalize('NFKC'),position.normalize('NFKC'),appliedAt]);
       records.push({...companyLogo(el),source:'wanted',applicationId,company,position,appliedAt,status,url:'',notes:''});
     }
-    return {records,skipped,source:'wanted',diagnostics:{rows:rows.length,readable:records.length+skipped,skipped},limit:'원티드 현재 페이지 목록 전체를 수집합니다. 여러 페이지는 페이지 이동하며 전체 수집을 사용하세요. 같은 회사·포지션·지원일은 하나의 기록으로 처리합니다.'};
+    const summary=new Map();
+    for(const link of doc.querySelectorAll('[class*="Summary_Summary__"] a[href]')){
+      try{
+        const url=new URL(link.getAttribute('href'),location.href);
+        if(url.origin!==location.origin||url.pathname!=='/status/applications/applied')continue;
+        const raw=link.querySelector('dt')?.textContent.trim();
+        if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw||''))continue;
+        const count=Number(raw.replaceAll(',',''));
+        if(Number.isSafeInteger(count))summary.set(url.searchParams.get('status')||'all',count);
+      }catch{}
+    }
+    const params=new URL(location.href).searchParams;
+    const totalApplications=summary.get('all')??null;
+    // Summary counters do not describe a keyword/date-filtered result set.
+    const filtered=[...params].some(([name,value])=>value&&!['status','page','offset','limit'].includes(name));
+    const plannedTotal=filtered?null:summary.get(params.get('status')||'all')??null;
+    return {records,skipped,source:'wanted',totalApplications,plannedTotal,diagnostics:{rows:rows.length,readable:records.length+skipped,skipped},limit:'원티드 현재 페이지 목록 전체를 수집합니다. 여러 페이지는 페이지 이동하며 전체 수집을 사용하세요. 같은 회사·포지션·지원일은 하나의 기록으로 처리합니다.'};
   }
   if(jobkorea||(local&&source==='jobkorea-dom')){
     if(jobkorea&&!/^\/User\/ApplyMng\/?$/i.test(location.pathname))throw Error('잡코리아 입사지원 현황(/User/ApplyMng)에서 실행하세요.');

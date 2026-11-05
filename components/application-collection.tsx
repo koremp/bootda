@@ -3,14 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Row } from "@/shared/core.mjs";
 
 type CollectionResponse = {
   ok?: boolean;
   status?: string;
   pages?: number;
   count?: number;
-  records?: Row[];
+  companies?: number;
+  plannedTotal?: number | null;
+  processed?: number;
+  companyNames?: string[];
+  updatedAt?: number;
+  uploaded?: boolean;
+  autoUpload?: boolean;
+  detailProgress?: { page?: string; index: number; total: number };
   error?: string;
 };
 
@@ -24,7 +30,7 @@ export function collectionRequest(
       () =>
         finish(
           undefined,
-          "확장 응답이 없습니다. 붙다 확장 v1.11.9 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
+          "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
         ),
       input.type === "startApplicationCollection" ? 30000 : 15000,
     );
@@ -60,97 +66,251 @@ export function collectionRequest(
   });
 }
 
+const platforms = [
+  ["wanted", "원티드"],
+  ["jobkorea", "잡코리아"],
+  ["saramin", "사람인"],
+] as const;
+
+type CollectionJob = { requestId: string; label: string };
+
 export function ApplicationCollection({
   userId,
   disabled,
-  onCollected,
+  onUploaded,
 }: {
   userId: string;
   disabled: boolean;
-  onCollected: (records: Row[]) => void;
+  onUploaded: () => unknown;
 }) {
-  const [job, setJob] = useState<{ requestId: string; label: string } | null>(
-    null,
+  const [platformStates, setPlatformStates] = useState<Record<string, string>>(
+    {},
   );
+  const [metrics, setMetrics] = useState({
+    plannedTotal: null as number | null,
+    processed: 0,
+    companies: 0,
+    count: 0,
+    pages: 0,
+    index: 0,
+    total: 0,
+    phase: "connecting",
+    updatedAt: 0,
+  });
+  const [timing, setTiming] = useState({
+    startedAt: 0,
+    now: 0,
+    respondedAt: 0,
+  });
+  const [batch, setBatch] = useState({ completed: 0, total: 0 });
+  const [stopping, setStopping] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<CollectionJob | null>(null);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
-  const [starting, setStarting] = useState(false);
+  const progressPanel = useRef<HTMLDivElement | null>(null);
   const controller = useRef<AbortController | null>(null);
-  const callback = useRef(onCollected);
-  callback.current = onCollected;
-  useEffect(() => () => controller.current?.abort(), []);
-  useEffect(() => {
-    if (!job) return;
-    const active = new AbortController();
-    controller.current = active;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const result = await collectionRequest(
-          {
-            type: "applicationCollectionStatus",
-            userId,
-            requestId: job!.requestId,
-          },
-          active.signal,
-        );
-        if (active.signal.aborted) return;
-        if (result.error) throw Error(result.error);
-        if (result.status === "done") {
-          if (!Array.isArray(result.records) || result.records.length > 5000)
-            throw Error("수집 결과는 최대 5,000건까지 가져올 수 있습니다.");
-          callback.current(result.records);
-          setMessage(
-            `${job!.label} 지원이력 ${result.records.length}건 수집 완료. 아래에서 확인 후 선택 기록을 저장해주세요.`,
-          );
-          setJob(null);
-        } else if (result.status === "stopped") {
-          setMessage("수집을 중지했습니다.");
-          setJob(null);
-        } else if (result.status !== "running")
-          throw Error(
-            "수집이 중단되었습니다. 플랫폼에 로그인한 뒤 다시 시도해주세요.",
-          );
-        else {
-          setMessage(
-            `${job!.label} 지원이력 수집 중 · ${result.pages ?? 0}페이지 · ${result.count ?? 0}건. 수집 탭을 열어두세요.`,
-          );
-          timer = setTimeout(poll, 1500);
-        }
-      } catch (error) {
-        if (!active.signal.aborted) {
-          setMessage(
-            `${String(error instanceof Error ? error.message : error)} 플랫폼 로그인 상태를 확인하고 다시 시도해주세요.`,
-          );
-          setFailed(true);
-          setJob(null);
-        }
-      }
-    }
-    void poll();
-    return () => {
-      active.abort();
-      clearTimeout(timer);
-    };
-  }, [job, userId]);
+  const stopped = useRef(false);
+  const callback = useRef(onUploaded);
+  callback.current = onUploaded;
+  useEffect(() => () => controller.current?.abort(), [userId]);
 
-  async function start(platform: string, label: string) {
+  useEffect(() => {
+    if (!busy) return;
+    progressPanel.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "nearest",
+    });
+    const timer = setInterval(
+      () => setTiming((previous) => ({ ...previous, now: Date.now() })),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [busy]);
+  const elapsed = timing.startedAt
+    ? Math.max(0, Math.floor((timing.now - timing.startedAt) / 1000))
+    : 0;
+  const stale =
+    busy && metrics.updatedAt > 0 && timing.now - metrics.updatedAt > 30000;
+  const pagePercent = metrics.total
+    ? Math.min(100, Math.floor((metrics.index / metrics.total) * 100))
+    : null;
+  const batchPercent = batch.total
+    ? Math.floor((batch.completed / batch.total) * 100)
+    : 0;
+
+  async function start(selected: readonly (readonly [string, string])[]) {
     if (controller.current && !controller.current.signal.aborted) return;
     const active = new AbortController();
     controller.current = active;
-    const requestId = crypto.randomUUID();
-    setStarting(true);
+    stopped.current = false;
+    setBusy(true);
+    setStopping(false);
+    const startedAt = Date.now();
+    setTiming({ startedAt, now: startedAt, respondedAt: 0 });
+    setBatch({ completed: 0, total: selected.length });
+    setMetrics({
+      plannedTotal: null as number | null,
+      processed: 0,
+      companies: 0,
+      count: 0,
+      pages: 0,
+      index: 0,
+      total: 0,
+      phase: "connecting",
+      updatedAt: startedAt,
+    });
     setFailed(false);
-    setMessage(`${label} 지원이력 수집을 시작합니다…`);
+    let uploadedCount = 0;
+    const companyNames = new Set<string>();
+    setPlatformStates(
+      Object.fromEntries(selected.map(([platform]) => [platform, "대기 중"])),
+    );
+    const updatePlatform = (platform: string, status: string) =>
+      setPlatformStates((previous) => ({ ...previous, [platform]: status }));
+    const errors: string[] = [];
+    const completed: string[] = [];
+    const request = (input: Record<string, unknown>) =>
+      collectionRequest({ ...input, userId }, active.signal);
     try {
-      const result = await collectionRequest(
-        { type: "startApplicationCollection", platform, userId, requestId },
-        active.signal,
-      );
+      setMessage("확장 프로그램 연결을 확인하고 있습니다…");
+      const capability = await request({ type: "applicationCollectionPing" });
+      if (!capability.ok || !capability.autoUpload)
+        throw Error(
+          "자동 수집·업로드를 사용하려면 붙다 확장 1.11.10 이상으로 업데이트하고 새로고침해주세요.",
+        );
+      for (const [platform, label] of selected) {
+        if (active.signal.aborted || stopped.current) break;
+        const requestId = crypto.randomUUID();
+        setJob({ requestId, label });
+        setMetrics({
+          plannedTotal: null,
+          processed: 0,
+          companies: companyNames.size,
+          count: 0,
+          pages: 0,
+          index: 0,
+          total: 0,
+          phase: "starting",
+          updatedAt: Date.now(),
+        });
+        updatePlatform(platform, "수집 시작 중");
+        setMessage(
+          `${label} 지원이력 수집을 시작합니다… (${completed.length + errors.length + 1}/${selected.length})`,
+        );
+        try {
+          const result = await request({
+            type: "startApplicationCollection",
+            platform,
+            autoUpload: true,
+            requestId,
+          });
+          if (!result.ok || result.error)
+            throw Error(result.error || "수집을 시작하지 못했습니다.");
+          if (stopped.current) {
+            const result = await request({
+              type: "stopApplicationCollection",
+              requestId,
+            });
+            if (result.error) throw Error(result.error);
+          }
+          while (!active.signal.aborted) {
+            const result = await request({
+              type: "applicationCollectionStatus",
+              requestId,
+            });
+            if (active.signal.aborted) return;
+            const respondedAt = Date.now();
+            setTiming((previous) => ({
+              ...previous,
+              now: respondedAt,
+              respondedAt,
+            }));
+            for (const name of result.companyNames ?? [])
+              companyNames.add(name);
+            setMetrics({
+              plannedTotal: result.plannedTotal ?? null,
+              processed: result.processed ?? result.count ?? 0,
+              companies: companyNames.size || (result.companies ?? 0),
+              count: result.count ?? 0,
+              pages: result.pages ?? 0,
+              index: result.detailProgress?.index ?? 0,
+              total: result.detailProgress?.total ?? 0,
+              phase: result.status ?? "running",
+              updatedAt: result.updatedAt ?? respondedAt,
+            });
+            if (result.error) throw Error(result.error);
+            if (result.status === "done") {
+              if (!result.uploaded)
+                throw Error(
+                  "자동 업로드 완료를 확인하지 못했습니다. 확장을 업데이트해주세요.",
+                );
+              uploadedCount += result.count ?? 0;
+              completed.push(label);
+              setBatch({ completed: completed.length, total: selected.length });
+              updatePlatform(platform, `업로드 완료 · ${result.count ?? 0}건`);
+              await callback.current();
+              break;
+            }
+            if (result.status === "stopped") {
+              stopped.current = true;
+              updatePlatform(platform, "수집 중지");
+              break;
+            }
+            if (result.status !== "running" && result.status !== "uploading")
+              throw Error("플랫폼에 로그인한 뒤 다시 시도해주세요.");
+            const progress =
+              result.status === "uploading"
+                ? `${result.count ?? 0}건 자동 업로드 중`
+                : `${result.pages ?? 0}페이지 · ${result.count ?? 0}건 수집 중${result.detailProgress ? ` · 공고 링크 ${result.detailProgress.index}/${result.detailProgress.total}` : ""}`;
+            updatePlatform(platform, progress);
+            setMessage(
+              `${label} ${progress} (${completed.length + errors.length + 1}/${selected.length}) · 이 페이지에서 진행 상황을 확인할 수 있습니다.`,
+            );
+            await new Promise<void>((resolve) => {
+              const finish = () => {
+                clearTimeout(timer);
+                active.signal.removeEventListener("abort", finish);
+                resolve();
+              };
+              const timer = setTimeout(finish, 1500);
+              active.signal.addEventListener("abort", finish, { once: true });
+              if (active.signal.aborted) finish();
+            });
+          }
+        } catch (error) {
+          if (active.signal.aborted) return;
+          updatePlatform(
+            platform,
+            `실패 · ${error instanceof Error ? error.message : String(error)}`,
+          );
+          errors.push(
+            `${label}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
       if (active.signal.aborted) return;
-      if (!result.ok || result.error)
-        throw Error(result.error || "수집을 시작하지 못했습니다.");
-      setJob({ requestId, label });
+      if (stopped.current)
+        setPlatformStates((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).map(([platform, status]) => [
+              platform,
+              status === "대기 중" ? "취소됨" : status,
+            ]),
+          ),
+        );
+      setFailed(errors.length > 0);
+      setMessage(
+        [
+          stopped.current ? "수집을 중지했습니다." : "수집이 끝났습니다.",
+          completed.length
+            ? `${completed.join("·")} 지원이력 ${uploadedCount}건 자동 업로드 완료. 지원현황에 반영했습니다.`
+            : "완료된 수집 결과가 없습니다.",
+          errors.length ? `수집 실패 — ${errors.join(" / ")}` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
     } catch (error) {
       if (!active.signal.aborted) {
         setFailed(true);
@@ -159,7 +319,33 @@ export function ApplicationCollection({
     } finally {
       if (!active.signal.aborted) {
         active.abort();
-        setStarting(false);
+        setBusy(false);
+        setStopping(false);
+        setJob(null);
+      }
+    }
+  }
+
+  async function stopCollection() {
+    stopped.current = true;
+    setStopping(true);
+    setMessage("중지를 요청했습니다. 이미 완료된 업로드는 유지됩니다.");
+    if (!job) return;
+    try {
+      const result = await collectionRequest(
+        { type: "stopApplicationCollection", userId, requestId: job.requestId },
+        controller.current!.signal,
+      );
+      if (result.error) throw Error(result.error);
+      if (result.status === "uploading")
+        setMessage(
+          "이미 시작된 업로드가 끝나면 중지합니다. 다음 플랫폼은 수집하지 않습니다.",
+        );
+    } catch (error) {
+      if (!controller.current?.signal.aborted) {
+        setStopping(false);
+        setFailed(true);
+        setMessage(`중지 요청 실패: ${String(error)} 다시 중지를 눌러주세요.`);
       }
     }
   }
@@ -167,55 +353,199 @@ export function ApplicationCollection({
   return (
     <section aria-label="지원이력 수집" className="mt-5 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {[
-          ["wanted", "원티드"],
-          ["jobkorea", "잡코리아"],
-          ["saramin", "사람인"],
-        ].map(([platform, label]) => (
+        <Button
+          size="sm"
+          disabled={disabled || busy}
+          onClick={() => void start(platforms)}
+        >
+          {busy ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Download className="size-3.5" />
+          )}
+          전체 플랫폼 수집·업로드하기
+        </Button>
+        {platforms.map(([platform, label]) => (
           <Button
             key={platform}
             variant="outline"
             size="sm"
-            disabled={disabled || starting || !!job}
-            onClick={() => void start(platform, label)}
+            disabled={disabled || busy}
+            onClick={() => void start([[platform, label]])}
           >
             {job?.label === label ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : (
               <Download className="size-3.5" />
             )}
-            {label} 지원이력 수집하기
+            {label} 수집·업로드하기
           </Button>
         ))}
-        {job && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={async () => {
-              try {
-                const result = await collectionRequest(
-                  {
-                    type: "stopApplicationCollection",
-                    userId,
-                    requestId: job.requestId,
-                  },
-                  controller.current!.signal,
-                );
-                if (result.error) throw Error(result.error);
-              } catch (error) {
-                setFailed(true);
-                setMessage(String(error));
-              }
-            }}
-          >
-            수집 중지
-          </Button>
-        )}
       </div>
       <p className="text-xs text-muted-foreground">
-        붙다 확장과 플랫폼 로그인이 필요합니다. 지원이력과 공고 링크를 자동으로
-        수집한 뒤 저장할 기록을 확인하세요.
+        붙다 확장과 플랫폼 로그인이 필요합니다. 이 화면을 유지한 채
+        백그라운드에서 수집하고 계정에 자동 업로드합니다. 전체 수집은 원티드 →
+        잡코리아 → 사람인 순서로 진행합니다.
       </p>
+      {(busy || Object.keys(platformStates).length > 0) && (
+        <div
+          ref={progressPanel}
+          aria-label="플랫폼별 수집 및 업로드 진행 상황"
+          className="rounded-xl border-2 border-primary/40 bg-primary/5 p-5 shadow-sm"
+        >
+          <p className="mb-2 flex items-center gap-2 text-sm font-medium">
+            {busy && (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            )}
+            {busy
+              ? "지원이력 수집·업로드 진행 중"
+              : "지원이력 수집·업로드 결과"}
+          </p>
+          {busy && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background p-3">
+              <span className="text-sm font-medium">
+                {stopping
+                  ? "중지 요청 중 · 다음 플랫폼은 시작하지 않습니다"
+                  : "수집 중 언제든 중지할 수 있습니다"}
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={stopping}
+                onClick={() => void stopCollection()}
+              >
+                {stopping ? "중지 요청 중…" : "수집 중지"}
+              </Button>
+            </div>
+          )}
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-xl font-semibold">
+              {job?.label ?? (busy ? "확장 연결 확인" : "수집 결과")} ·{" "}
+              {metrics.phase === "uploading"
+                ? "자동 업로드 중"
+                : metrics.phase === "done"
+                  ? "업로드 완료"
+                  : busy
+                    ? "수집 진행 중"
+                    : failed
+                      ? "확인 필요"
+                      : "작업 종료"}
+            </p>
+            <span className="text-sm tabular-nums">
+              경과 {Math.floor(elapsed / 60)}분 {elapsed % 60}초
+            </span>
+          </div>
+          <dl className="mb-4 grid grid-cols-3 gap-3 rounded-lg bg-background p-4">
+            {[
+              ["총 수집 회사 (중복 제외)", `${metrics.companies}곳`],
+              ["지원이력", `${metrics.count}건`],
+              ["수집 완료 페이지", `${metrics.pages}페이지`],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mb-4 space-y-2">
+            {metrics.plannedTotal !== null && (
+              <>
+                <div className="flex justify-between text-sm">
+                  <span>
+                    {job?.label ?? "현재 플랫폼"} 수집 예정{" "}
+                    {metrics.plannedTotal}건 · 처리 {metrics.processed}건
+                  </span>
+                  <strong>
+                    {metrics.plannedTotal
+                      ? Math.min(
+                          100,
+                          Math.floor(
+                            (metrics.processed / metrics.plannedTotal) * 100,
+                          ),
+                        )
+                      : 100}
+                    %
+                  </strong>
+                </div>
+                <progress
+                  aria-label="전체 지원이력 수집 진행률"
+                  className="h-3 w-full accent-primary"
+                  max={Math.max(1, metrics.plannedTotal)}
+                  value={metrics.processed}
+                />
+              </>
+            )}
+
+            <div className="flex justify-between text-sm">
+              <span>
+                전체 플랫폼 완료율 ({batch.completed}/{batch.total})
+              </span>
+              <strong>{batchPercent}%</strong>
+            </div>
+            <progress
+              aria-label="전체 플랫폼 완료율"
+              className="h-3 w-full accent-primary"
+              max={100}
+              value={batchPercent}
+            />
+            {pagePercent !== null ? (
+              <>
+                <div className="flex justify-between text-sm">
+                  <span>
+                    현재 페이지 공고 확인 ({metrics.index}/{metrics.total})
+                  </span>
+                  <strong>{pagePercent}%</strong>
+                </div>
+                <progress
+                  aria-label="현재 페이지 공고 확인률"
+                  className="h-3 w-full accent-primary"
+                  max={100}
+                  value={pagePercent}
+                />
+              </>
+            ) : (
+              busy && (
+                <p className="text-xs text-muted-foreground">
+                  {metrics.phase === "uploading"
+                    ? "수집을 마쳤습니다. 서버의 업로드 완료 응답을 기다리고 있습니다."
+                    : "전체 지원 건수를 확인 중입니다. 확인된 공고 수부터 표시합니다."}
+                </p>
+              )
+            )}
+          </div>
+          {busy && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              {timing.respondedAt
+                ? `확장 마지막 응답 ${Math.max(0, Math.floor((timing.now - timing.respondedAt) / 1000))}초 전 · 진행 갱신 ${Math.max(0, Math.floor((timing.now - metrics.updatedAt) / 1000))}초 전`
+                : "확장 프로그램의 시작 응답을 기다리고 있습니다."}
+            </p>
+          )}
+          {stale && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+            >
+              30초 이상 진행이 갱신되지 않았습니다. {job?.label} 로그인이나
+              페이지 로딩을 확인해주세요. 수집 중지 후 다시 시도할 수 있습니다.
+            </p>
+          )}
+          <ul className="space-y-2 text-sm">
+            {platforms
+              .filter(([platform]) => platform in platformStates)
+              .map(([platform, label]) => (
+                <li
+                  key={platform}
+                  className="flex flex-wrap justify-between gap-2"
+                >
+                  <span>{label}</span>
+                  <span>{platformStates[platform]}</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
       {message && (
         <p
           role={failed ? "alert" : "status"}

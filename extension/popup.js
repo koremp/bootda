@@ -34,9 +34,9 @@ let renderedJob='';
 async function refreshNavigation(){
  if(!chrome.storage.session)return;
  const {navigationJob:job}=await chrome.storage.session.get('navigationJob');if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
- $('navigate').disabled=saving||job.status==='running';$('scan').disabled=saving||job.status==='running';$('stopNavigation').disabled=job.status!=='running';
- $('navigationStatus').textContent=job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
- if(!saving&&job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
+ $('navigate').disabled=saving||['running','uploading'].includes(job.status);$('scan').disabled=saving||['running','uploading'].includes(job.status);$('stopNavigation').disabled=job.status!=='running';
+ $('navigationStatus').textContent=job.status==='uploading'?'수집한 지원이력 자동 업로드 중…':job.uploaded?'지원이력 자동 업로드 완료':job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
+ if(!saving&&!job.webapp?.autoUpload&&job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
 }
 $('navigate').onclick=async()=>{try{
  $('confirm').disabled=true;pending=[];$('preview').replaceChildren();

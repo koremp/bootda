@@ -425,6 +425,7 @@ for (const attribute of ["data-job-ledger-company", "data-boot-da-company"]) {
       (window as any).sent = [];
       (window as any).chrome = {
         runtime: {
+          id: "e2e-extension",
           sendMessage: async (message: any) => {
             (window as any).sent.push(message);
             return { ok: true };

@@ -814,16 +814,7 @@ export default function Ledger({
         key={userId}
         userId={userId}
         disabled={!ready || saving}
-        onCollected={(records) => {
-          const collected = preview(rows, records);
-          setChanges(collected);
-          setSelected(
-            collected
-              .filter((change) => ["new", "changed"].includes(change.kind))
-              .map((change) => change.id),
-          );
-          setError("");
-        }}
+        onUploaded={refresh}
       />
       <section
         aria-label="지원 현황"
