@@ -90,7 +90,7 @@ const root = createRoot(document.getElementById("root")!);
 await act(async () => {
   root.render(<Ledger userId="test-user" board />);
 });
-assert.ok(document.body.textContent?.includes("한눈에 보는 지원 여정"));
+assert.ok(document.body.textContent?.includes("지원 현황"));
 const select = document.querySelector(
   'select[aria-label="테스트회사 지원 상태"]',
 ) as HTMLSelectElement;

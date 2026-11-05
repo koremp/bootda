@@ -202,8 +202,6 @@
 
   .application-table tbody td:nth-child(1),
   .application-table tbody td:nth-child(2),
-  .application-table tbody td:nth-child(5),
-  .application-table tbody td:nth-child(6),
   .application-table tbody td:nth-child(7),
   .application-table tbody td:nth-child(8) {
     grid-column: 1 / -1;

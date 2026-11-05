@@ -86,43 +86,12 @@ function selectFilterDate(label: string, date: string) {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   localStorage.clear();
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
   mock.save.mockResolvedValue(true);
   mock.saving = false;
   mock.error = "";
-});
-
-it("keeps the company summary unfiltered after navigation and account filter loading", async () => {
-  window.history.replaceState({}, "", "/?view=companies&summary=all");
-  localStorage.setItem(
-    "job-ledger.filters.v1.test",
-    JSON.stringify({ filter: "합격", query: "없는 회사" }),
-  );
-  vi.mocked(fetch).mockResolvedValue(
-    Response.json({
-      userId: "test",
-      filters: { query: "없는 회사", filter: "합격", dateFrom: "", dateTo: "" },
-    }),
-  );
-  try {
-    render(
-      <React.StrictMode>
-        <Ledger userId="test" />
-      </React.StrictMode>,
-    );
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(screen.getByLabelText("검색")).toHaveValue("");
-    expect(screen.getByLabelText("상태 필터")).toHaveValue("");
-    expect(
-      screen.getByRole("button", { name: "지원한 회사 보기" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      screen.getByText("검색 결과 총 3건 · 지원 기록 3건"),
-    ).toBeInTheDocument();
-  } finally {
-    window.history.replaceState({}, "", "/");
-  }
 });
 
 it("opens summary filters and returns to all records or company view", () => {
@@ -605,4 +574,25 @@ it("restores multiple saved platforms and legacy single platform filters", async
   await screen.findByText("계정에 저장된 필터를 적용했습니다.");
   expect(screen.getByLabelText("원티드")).toBeChecked();
   expect(screen.queryByLabelText("사람인")).not.toBeInTheDocument();
+});
+
+
+it("switches list, board and company views without losing filters", () => {
+  render(<Ledger userId="test" />);
+  fireEvent.change(screen.getByLabelText("상태 필터"), {
+    target: { value: "합격" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "보드 보기" }));
+  expect(screen.getByRole("button", { name: "보드 보기" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText("상태 필터")).toHaveValue("합격");
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(window.location.search).toBe("?view=board");
+  fireEvent.click(screen.getByRole("button", { name: "회사별 보기" }));
+  expect(screen.getByRole("button", { name: "회사별 보기" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText("상태 필터")).toHaveValue("합격");
+  fireEvent.click(screen.getByRole("button", { name: "목록 보기" }));
+  expect(screen.getByRole("table")).toBeInTheDocument();
+  expect(screen.getAllByRole("row")).toHaveLength(2);
+  expect(screen.getByLabelText("상태 필터")).toHaveValue("합격");
+  expect(window.location.search).toBe("");
 });

@@ -60,23 +60,23 @@ export default function AccountControls({
   }
   return (
     <>
-      <div className="border-b bg-white">
-        <div className="mx-auto flex h-[72px] max-w-[1480px] items-center justify-between px-5 md:px-10">
+      <div className="workspace-width border-b bg-white">
+        <div className="mx-auto flex h-[72px] max-w-[1920px] items-center justify-between gap-3 px-5 md:px-10">
           <Brand />
-          <div className="flex items-center gap-5">
-            <span className="hidden text-[11px] text-muted-foreground sm:block">
+          <div className="flex min-w-0 items-center gap-3 lg:gap-5">
+            <span className="hidden shrink-0 text-[11px] text-muted-foreground lg:block">
               작은 기록이 모여, 다음 기회로.
             </span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2">
-                  <span className="flex size-7 items-center justify-center rounded-full bg-[#edf1e7] text-primary">
+                <Button variant="ghost" className="min-w-0 gap-2" aria-label="계정 메뉴">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#edf1e7] text-primary">
                     <UserRound className="size-3.5" />
                   </span>
-                  <span className="hidden max-w-48 truncate text-xs sm:block">
+                  <span className="hidden min-w-0 max-w-48 truncate text-xs sm:block">
                     {email}
                   </span>
-                  <ChevronDown className="size-3" />
+                  <ChevronDown className="size-3 shrink-0" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

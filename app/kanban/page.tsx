@@ -1,5 +1,5 @@
-import WorkspacePage from "../workspace-page";
-export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
+
 export default function KanbanPage() {
-  return <WorkspacePage board />;
+  redirect("/?view=board");
 }
