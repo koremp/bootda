@@ -219,7 +219,7 @@ test("extension has a dedicated account connection page with guarded approval", 
   );
 });
 
-test("company context menu opens an encoded Jobplanet search and closes with Escape", async ({
+test("company context menu opens a targeted search confirmation and closes with Escape", async ({
   page,
 }) => {
   await page.goto("/");
@@ -230,13 +230,18 @@ test("company context menu opens an encoded Jobplanet search and closes with Esc
   const menu = page.getByRole("menu", { name: "회사 메뉴" });
   await expect(menu).toBeVisible();
   const search = menu.getByRole("menuitem", { name: "잡플래닛에서 찾아 연결" });
-  expect(
-    new URL((await search.getAttribute("href"))!).searchParams.get("query"),
-  ).toBe("샘플기업");
-  await expect(search).toHaveAttribute("target", "_blank");
-  await expect(search).toHaveAttribute("data-boot-da-company", "샘플기업");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "샘플기업", exact: true })
+    .first()
+    .click({ button: "right" });
+  await search.click();
+  const confirmation = page.getByRole("dialog", {
+    name: "잡플래닛 검색 시작 확인",
+  });
+  await expect(confirmation).toContainText("1개 회사의 잡플래닛 평점을 검색할까요?");
+  await expect(confirmation).toContainText("샘플기업");
 });
 test("repeated company applications expand separately by application date", async ({
   page,
@@ -488,7 +493,7 @@ test("confirms a search before starting and allows closing company details durin
     .getByRole("button", { name: "선택한 회사 1개 평점 재검색" })
     .first()
     .click();
-  const confirmation = page.getByRole("region", {
+  const confirmation = page.getByRole("dialog", {
     name: "잡플래닛 검색 시작 확인",
   });
   await expect(confirmation).toContainText(
@@ -555,7 +560,7 @@ test("confirmed company search saves selected metadata and retains it after relo
   await page
     .getByRole("button", { name: "미연결 회사 평점 검색", exact: true })
     .click();
-  const confirmation = page.getByRole("region", {
+  const confirmation = page.getByRole("dialog", {
     name: "잡플래닛 검색 시작 확인",
   });
   await expect(confirmation).toContainText("1개 회사");
