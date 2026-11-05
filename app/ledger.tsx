@@ -18,7 +18,6 @@ import {
   groupCompanies,
   companyKey,
   companyInfo,
-  jobplanetSearch,
 } from "@/lib/career.mjs";
 import { parseCSV } from "../shared/core.mjs";
 import { Button } from "@/components/ui/button";
@@ -60,6 +59,7 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
+  Pause,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { debounce, throttle } from "@/lib/timing";
@@ -67,6 +67,7 @@ import { useCompanyLinks } from "./use-company-links";
 import DeleteRecordsDialog from "./delete-records-dialog";
 import { CompanyApplicationsTree } from "@/components/company-applications-tree";
 import CompanyDialog from "./company-dialog";
+import { JobplanetProgress } from "@/components/jobplanet-progress";
 import { ApplicationCollection } from "@/components/application-collection";
 import { CompanyLogo } from "@/components/company-logo";
 import { PersonalRatingSelect } from "@/components/personal-rating-select";
@@ -521,11 +522,13 @@ export default function Ledger({
     throttle(() => void refreshLatest.current(), 1000),
   ).current;
   const autoLinks = useCompanyLinks(rows, ready, saving, save);
+  const [linkMode, setLinkMode] = useState<"automatic" | "direct">("automatic");
   const [searchConfirmation, setSearchConfirmation] = useState<{
     companyIds: string[];
     count: number;
   } | null>(null);
   function requestCompanySearch(companyIds?: string[]) {
+    setLinkMode("automatic");
     const selected = companyIds === undefined ? null : new Set(companyIds);
     const ids = groupCompanies(rows)
       .filter((g) =>
@@ -540,6 +543,10 @@ export default function Ledger({
       .map((g) => g.id);
     setSearchConfirmation({ companyIds: ids, count: ids.length });
   }
+  const linkOptionsDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (searchConfirmation) linkOptionsDialog.current?.showModal();
+  }, [searchConfirmation]);
 
   const groups = groupCompanies(rows),
     companyGroups = new Map(groups.map((g) => [g.id, g]));
@@ -976,17 +983,30 @@ export default function Ledger({
         </div>
       </div>
       {searchConfirmation && (
-        <section
+        <dialog
+          ref={linkOptionsDialog}
+          onCancel={() => setSearchConfirmation(null)}
           aria-label="잡플래닛 검색 시작 확인"
-          className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4"
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border bg-background p-6 shadow-xl backdrop:bg-black/40"
         >
           <h2 className="font-semibold">
             {searchConfirmation.count}개 회사의 잡플래닛 평점을 검색할까요?
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            같은 회사의 공고는 한 번만 검색합니다. 잡플래닛에서 회사를 선택하면
-            별점과 리뷰 수를 저장하며, 주관적 별점과 메모는 유지합니다.
+            연동 방식을 선택해주세요. 같은 회사는 한 번만 검색하며 주관적 별점과 메모는 유지합니다.
           </p>
+          <fieldset className="mt-4 grid gap-3 sm:grid-cols-2">
+            <legend className="sr-only">잡플래닛 연동 방식</legend>
+            {([
+              ["automatic", "일괄 연동 후 나중에 선택", "정확히 일치하는 회사는 자동 저장하고, 모든 검색이 끝난 뒤 남은 회사만 선택합니다."],
+              ["direct", "처음부터 직접 선택", "자동 저장 없이 회사마다 잡플래닛 검색 결과를 확인하고 직접 선택합니다."],
+            ] as const).map(([value, title, description]) => (
+              <label key={value} className={cn("flex cursor-pointer items-start gap-3 rounded-xl border bg-background p-4", linkMode === value && "border-primary ring-1 ring-primary")}>
+                <input type="radio" name="jobplanet-link-mode" value={value} checked={linkMode === value} onChange={() => setLinkMode(value)} className="mt-1 accent-primary" />
+                <span><span className="block font-semibold">{title}</span><span className="mt-2 block text-sm text-muted-foreground">{description}</span></span>
+              </label>
+            ))}
+          </fieldset>
           <div className="mt-3 flex gap-2">
             <Button
               disabled={
@@ -998,7 +1018,7 @@ export default function Ledger({
               onClick={() => {
                 const ids = searchConfirmation.companyIds;
                 setSearchConfirmation(null);
-                autoLinks.retry(ids);
+                autoLinks.retry(ids, linkMode);
               }}
             >
               검색 시작
@@ -1010,67 +1030,59 @@ export default function Ledger({
               취소
             </Button>
           </div>
-        </section>
+        </dialog>
       )}
       {autoLinks.status && (
         <div
           role="status"
-          className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-white px-4 py-3 text-xs text-muted-foreground"
+          className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border-2 border-primary/40 bg-primary/5 p-5 text-sm text-muted-foreground shadow-sm sm:p-8"
         >
-          {autoLinks.loading && <Loader2 className="size-3.5 animate-spin" />}
-          <div className="flex-1">
-            <span>{autoLinks.status}</span>
-            {!!autoLinks.progress?.total && (
-              <div className="mt-2 flex items-center gap-2">
-                <progress
-                  aria-label="잡플래닛 자동연결 진행률"
-                  className="h-2 w-40 accent-primary"
-                  max={autoLinks.progress.total}
-                  value={autoLinks.progress.completed}
-                />
-                <span>
-                  {autoLinks.progress.completed} / {autoLinks.progress.total}개
-                  완료 (
-                  {Math.round(
-                    (autoLinks.progress.completed / autoLinks.progress.total) *
-                      100,
-                  )}
-                  %) · {autoLinks.progress.current}번째 회사
-                </span>
-              </div>
+          <div className="min-w-0 basis-full">
+            {autoLinks.progress.total > 0 ? (
+              <JobplanetProgress progress={autoLinks.progress} paused={autoLinks.paused} />
+            ) : (
+              <span>{autoLinks.status}</span>
             )}
+            {autoLinks.progress.total > 0 && <p className="mt-3 text-sm">{autoLinks.status}</p>}
           </div>
+          <div className="flex w-full flex-wrap gap-3 border-t border-primary/15 pt-4 [&>a]:w-full [&>button]:w-full sm:[&>a]:w-auto sm:[&>button]:w-auto">
           {autoLinks.paused && (
+            <Button asChild variant="outline" size="lg" className="rounded-xl border-primary/25 shadow-sm">
             <a
-              className="text-primary underline"
               href="https://github.com/koremp/boot-da-good-job/releases"
               target="_blank"
               rel="noopener noreferrer"
             >
+              <ExternalLink aria-hidden="true" />
               확장 설치·업데이트
             </a>
+            </Button>
           )}
           {autoLinks.paused && selectedCompanyIds.length > 0 && (
             <Button
-              size="xs"
+              size="lg"
+              className="rounded-xl shadow-sm"
               disabled={!ready || saving}
               onClick={() => requestCompanySearch(selectedCompanyIds)}
             >
+              <Search aria-hidden="true" />
               선택한 회사 {selectedCompanyIds.length}개 평점 재검색
             </Button>
           )}
           {autoLinks.paused ? (
             <>
               <Button
-                variant="ghost"
-                size="xs"
+                size="lg"
+                className="rounded-xl shadow-sm"
                 onClick={() => requestCompanySearch()}
               >
+                <Search aria-hidden="true" />
                 미연결 회사 평점 검색
               </Button>
               <Button
-                variant="ghost"
-                size="xs"
+                variant="outline"
+                size="lg"
+                className="rounded-xl border-primary/30 text-primary shadow-sm hover:bg-primary/10 hover:text-primary"
                 disabled={
                   !ready ||
                   saving ||
@@ -1084,14 +1096,17 @@ export default function Ledger({
                   )
                 }
               >
+                <RefreshCw aria-hidden="true" />
                 연결한 회사 평점·리뷰 수 갱신
               </Button>
             </>
           ) : (
-            <Button variant="ghost" size="xs" onClick={autoLinks.pause}>
+            <Button variant="outline" size="lg" className="rounded-xl border-amber-400 bg-amber-50 text-amber-950 shadow-sm hover:bg-amber-100 hover:text-amber-950" onClick={autoLinks.pause}>
+              <Pause aria-hidden="true" />
               일시 중지
             </Button>
           )}
+          </div>
         </div>
       )}
       {error && (
@@ -2112,19 +2127,17 @@ export default function Ledger({
           }}
           className="fixed z-50 min-w-64 rounded-lg border bg-white p-1.5 shadow-xl"
         >
-          <a
+          <button
             role="menuitem"
-            href={jobplanetSearch(companyMenu.company)}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-boot-da-company={companyMenu.company}
-            data-job-ledger-company={companyMenu.company}
-            onClick={() => setCompanyMenu(null)}
-            className="flex items-center gap-2 rounded-md p-2.5 text-xs outline-none hover:bg-muted focus:bg-muted"
+            onClick={() => {
+              requestCompanySearch([companyKey(companyMenu.company)]);
+              setCompanyMenu(null);
+            }}
+            className="flex items-center gap-2 rounded-md p-2.5 text-sm outline-none hover:bg-muted focus:bg-muted"
           >
             <ExternalLink className="size-3.5" />
             잡플래닛에서 찾아 연결
-          </a>
+          </button>
           <button
             role="menuitem"
             className="w-full rounded-md p-2.5 text-left text-sm outline-none hover:bg-muted focus:bg-muted"
@@ -2175,6 +2188,10 @@ export default function Ledger({
           applications={currentCompany.rows}
           initial={companyInfo(currentCompany.rows)}
           searchInProgress={!autoLinks.paused}
+          onRequestSearch={() => {
+            requestCompanySearch([currentCompany.id]);
+            setCompany(null);
+          }}
           onClose={() => setCompany(null)}
           onSave={async (info: CompanyInfo) => {
             try {

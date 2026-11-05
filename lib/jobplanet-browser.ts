@@ -2,8 +2,13 @@ import type { DiscoveryResult } from "./jobplanet.mjs";
 
 // The extension performs requests inside Jobplanet's own browser session.
 function extensionRequest(input: {
+  mode?: "automatic" | "manual" | "direct";
   action?: "ping" | "progress";
   progress?: {
+    phase?: "automatic" | "manual";
+    automaticChecked?: number;
+    automaticCompleted?: number;
+    manualRemaining?: number;
     total: number;
     completed: number;
     current: number;
@@ -35,7 +40,11 @@ function extensionRequest(input: {
       clearTimeout(timer);
       clearTimeout(readyTimer);
       document.removeEventListener("boot-jobplanet-response", receive);
-      if (error) reject(new Error(error));
+      if (error) reject(new Error(
+        /extension context invalidated/i.test(error)
+          ? "확장 프로그램이 업데이트되어 연결이 끊겼습니다. 붙다 페이지를 새로고침한 뒤 평점 검색을 다시 눌러주세요."
+          : error,
+      ));
       else resolve(result!);
     }
     function receive(event: Event) {
@@ -64,10 +73,15 @@ function extensionRequest(input: {
 }
 
 export async function lookupJobplanet(input: {
+  mode?: "automatic" | "manual" | "direct";
   postings?: { title: string; url: string }[];
   company?: string;
   url?: string;
   progress?: {
+    phase?: "automatic" | "manual";
+    automaticChecked?: number;
+    automaticCompleted?: number;
+    manualRemaining?: number;
     total: number;
     completed: number;
     current: number;
@@ -79,6 +93,10 @@ export async function lookupJobplanet(input: {
 }
 
 export function publishJobplanetProgress(progress: {
+  phase?: "automatic" | "manual";
+  automaticChecked?: number;
+  automaticCompleted?: number;
+  manualRemaining?: number;
   total: number;
   completed: number;
   current: number;

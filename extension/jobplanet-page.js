@@ -21,6 +21,14 @@ function displayProgress(progress) {
     `${progress.completed} / ${progress.total}개 완료 (${Math.round((progress.completed / progress.total) * 100)}%) · ${progress.current}번째 회사`;
   root.querySelector("progress").max = progress.total;
   root.querySelector("progress").value = progress.completed;
+  let breakdown = root.querySelector("#breakdown");
+  if (!breakdown) {
+    breakdown = document.createElement("p");
+    breakdown.id = "breakdown";
+    root.querySelector("#count").after(breakdown);
+  }
+  const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  breakdown.textContent = `자동 연동 완료 ${count(progress.automaticCompleted)}개 · 직접 선택 필요 ${count(progress.manualRemaining)}개`;
   root.querySelector("#label").textContent = progress.label || "회사 선택 대기";
 }
 chrome.runtime.onMessage?.addListener((message, sender) => {
@@ -33,6 +41,13 @@ let lastKey = "",
   renderVersion = 0,
   lastResultAnchor = null;
 let inlineCardCleanups = [];
+const automaticSelections = new Set();
+let manualSelectionTimer;
+async function revealManualSelection(context, renderUrl) {
+  try {
+    await chrome.runtime.sendMessage({ type: "revealJobplanetSelection", expectedRequestId: context.requestId, expectedQuery: new URL(renderUrl).searchParams.get("query") });
+  } catch {}
+}
 let areaCleanup = () => {};
 function clearInlineCards() {
   areaCleanup();
@@ -216,6 +231,11 @@ async function renderLinkPanel() {
   host?.remove();
   host = document.createElement("div");
   host.id = "boot-da-company-link";
+  // Automatic searches must never present manual choice controls.
+  if (context.mode === "automatic") {
+    host.hidden = true;
+    host.style.setProperty("display", "none", "important");
+  }
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>:host{all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;width:min(360px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;font:13px system-ui,sans-serif;color:#203424}section{background:white;border:1px solid #dce4e2;padding:20px;border-radius:16px;box-shadow:0 10px 45px #0003}h2{font-size:15px;margin:0 0 12px}p{font-size:12px;line-height:1.7;overflow-wrap:anywhere}small{color:#768078}button{border:1px solid #345439;background:#345439;color:#fff;border-radius:8px;padding:10px 12px;cursor:pointer;font:inherit}button:disabled{opacity:.5;cursor:wait}.close{float:right;background:white;border:0;color:#768078;padding:0 4px}button:focus-visible{outline:3px solid #a6c88e;outline-offset:2px}.spin{display:inline-block;width:10px;height:10px;border:2px solid #fff6;border-top-color:white;border-radius:50%;animation:spin .7s linear infinite;margin-right:6px}@keyframes spin{to{transform:rotate(360deg)}}</style><section><button class="close" aria-label="연결 패널 닫기">×</button><h2>붙다 · 기업 연결</h2><p id="target"></p><p id="page"></p><div id="variants"></div><div id="candidates"></div><small id="account"></small><p id="status" role="status"></p><button id="connect"></button><button id="missing" hidden>해당하는 회사가 없어요.</button></section>`;
   root.querySelector("#target").textContent = "연결 대상: " + context.company;
@@ -246,6 +266,19 @@ async function renderLinkPanel() {
   button.hidden = context.selection && !isCompany;
 
   if (context.selection && !isCompany) {
+    clearTimeout(manualSelectionTimer);
+    let automaticSelect;
+    const exactCompanies = new Set(
+      cards
+        .filter((card) => card.name === context.company.trim())
+        .map((card) => {
+          const url = new URL(card.url);
+          return url.origin === location.origin
+            ? url.pathname.match(/^\/companies\/(\d+)(?:\/|$)/)?.[1]
+            : undefined;
+        })
+        .filter(Boolean),
+    );
     root.querySelector("#page").textContent =
       "연결할 회사 카드를 선택해주세요.";
     const bare = context.company
@@ -294,8 +327,8 @@ async function renderLinkPanel() {
           width: "100%",
           marginBottom: "12px",
         });
-        select.onclick = async (event) => {
-          if (!event.isTrusted || busy) return;
+        const saveSelection = async () => {
+          if (busy) return;
           busy = true;
           select.disabled = true;
           status.textContent = "선택한 회사의 별점을 저장하고 있습니다…";
@@ -316,10 +349,28 @@ async function renderLinkPanel() {
           } catch (error) {
             status.textContent = error.message || String(error);
             select.disabled = false;
+            void revealManualSelection(context, renderUrl);
           } finally {
             busy = false;
           }
         };
+        select.onclick = async (event) => {
+          if (!event.isTrusted) return;
+          await saveSelection();
+        };
+        if (
+          context.mode !== "direct" &&
+          hasRating &&
+          exactCompanies.size === 1 &&
+          candidate.name === context.company.trim()
+        ) {
+          const attemptKey = (context.requestId || "") + "|" + renderUrl + "|" + context.company;
+          automaticSelect = () => {
+            if (automaticSelections.has(attemptKey) || busy) return;
+            automaticSelections.add(attemptKey);
+            void saveSelection();
+          };
+        }
 
         if (hasRating)
           for (const original of cards.filter(
@@ -357,6 +408,23 @@ async function renderLinkPanel() {
         busy = false;
       }
     };
+    // Use the same verified save path as a manual choice, once per search.
+    if (automaticSelect) automaticSelect();
+    else {
+      const noResults = /검색\s*결과가?\s*없|일치하는\s*기업이\s*없/.test(
+        document.querySelector("main")?.textContent || "",
+      );
+      if (context.mode === "automatic" && (cards.length > 0 || noResults)) {
+        // Results are present: an exact match must not incur a fallback delay.
+        void revealManualSelection(context, renderUrl);
+      } else {
+        // Only an unresolved loading screen needs a timeout.
+        manualSelectionTimer = setTimeout(() => {
+          if (version === renderVersion && location.href === renderUrl && !busy)
+            void revealManualSelection(context, renderUrl);
+        }, context.mode === "direct" ? 0 : context.mode === "automatic" ? 8000 : 2000);
+      }
+    }
   }
   root.querySelector(".close").onclick = async (event) => {
     if (!event.isTrusted || busy) return;
