@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         };
         actions.push({
           op: "put",
-          ...packRecord({ ...row.data, jobplanet: info }),
+          ...packRecord({ ...row.data, history: undefined, jobplanet: info }),
           previousKey: row.record_key,
           revision: row.revision,
         });

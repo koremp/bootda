@@ -57,6 +57,17 @@ export async function POST(request: Request) {
         },
         409,
       );
+    if (body.mode === "deleteAll") {
+      if (typeof body.snapshot !== "string" || !/^[a-f0-9]{64}$/.test(body.snapshot))
+        return json({ error: "삭제할 기록의 버전을 확인해주세요." }, 400);
+      const { data, error } = await supabase.rpc("delete_all_applications", {
+        p_snapshot: body.snapshot,
+      });
+      if (error?.code === "40001")
+        return json({ error: "기록이 변경되었습니다. DB 새로고침 후 다시 시도하세요." }, 409);
+      if (error) return json({ error: "전체 기록을 삭제하지 못했습니다." }, 500);
+      return json({ result: { removed: data }, userId: user.id });
+    }
     const records = parseBatch(body);
     if (
       body.batchId !== undefined &&
