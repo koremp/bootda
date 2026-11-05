@@ -199,3 +199,25 @@ test('Wanted total remains available in worker progress before upload',async()=>
  t.listeners.updated(1,{status:'complete'});await settle();
  assert.equal(t.state.navigationJob.plannedTotal,88);assert.equal(t.state.navigationJob.totalApplications,88);
 });
+
+
+test('older web apps can still review collected records before saving',async()=>{
+ const t=setup();const uploads=[],created=[];
+ const sender={id:'test',tab:{id:9,url:'http://localhost:3000/'}};
+ const send=message=>new Promise(resolve=>t.listeners.message({...message,userId:'account',requestId:'legacy-request'},sender,resolve));
+ t.chrome.tabs.query=async()=>[sender.tab];
+ t.chrome.tabs.create=async options=>{created.push(options);return {id:1};};
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args?.[0]==='/api/account')return [{result:{userId:'account'}}];
+  if(request.args?.[0]==='/api/applications'){uploads.push(request);return [];}
+  return [{result:{payload:{records:[{source:'saramin',applicationId:'1',company:'회사',position:'개발',status:'지원완료'}]},links:[]}}];
+ };
+ assert.equal((await send({type:'startApplicationCollection',platform:'saramin'})).ok,true);
+ assert.equal(created[0].active,true);
+ t.listeners.updated(1,{status:'complete'});await settle();
+ const result=await send({type:'applicationCollectionStatus'});
+ assert.equal(result.status,'done');
+ assert.equal(result.records.length,1);
+ assert.equal(uploads.length,0);
+});

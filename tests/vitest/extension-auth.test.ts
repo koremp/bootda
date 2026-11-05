@@ -135,7 +135,7 @@ it("rejects expired callbacks and returns provider failures without leaking erro
   expect(response.headers.get("location")).toContain("error=callback");
   expect(response.headers.get("location")).not.toContain("private");
 });
-it("extension import bridge rejects websites and mutations while preserving identity checks", async () => {
+it.each(["X-Boot-Da", "X-Boot-Da-Good-Job"])("extension import bridge preserves identity checks with %s", async (headerName) => {
   const { POST } = await import("@/app/api/extension/applications/route");
   const body = {
     mode: "import",
@@ -149,7 +149,7 @@ it("extension import bridge rejects websites and mutations while preserving iden
       headers: {
         Origin: source,
         "Content-Type": "application/json",
-        "X-Boot-Da": "1",
+        [headerName]: "1",
       },
       body: JSON.stringify(data),
     });

@@ -153,13 +153,14 @@ async function handleApplicationCollection(message,sender){
   if(['running','uploading'].includes(job?.status))throw Error('이미 수집 중입니다. 기존 수집을 완료하거나 확장에서 중지해주세요.');
   const account=await appRequest({origin},'/api/account');
   if(!account.userId||account.userId!==message.userId)throw Error('로그인 계정이 변경되었습니다. 새로고침해주세요.');
-  if(message.autoUpload!==true||!/^[0-9a-f-]{36}$/i.test(message.requestId||''))throw Error('웹앱을 새로고침해주세요.');
-  const tab=await chrome.tabs.create({url:'about:blank',active:false});
+  const autoUpload=message.autoUpload===true;
+  if(typeof message.requestId!=='string'||!message.requestId||(autoUpload&&!/^[0-9a-f-]{36}$/i.test(message.requestId)))throw Error('웹앱을 새로고침해주세요.');
+  const tab=await chrome.tabs.create({url:'about:blank',active:!autoUpload});
   const url=applicationPages[message.platform];
-  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload:true}});
+  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload}});
   await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
   try{await chrome.tabs.update(tab.id,{url});}catch(error){await fail(error);throw error;}
-  return {ok:true,autoUpload:true};
+  return {ok:true,autoUpload};
  }
  if(!job?.webapp||job.webapp.origin!==origin||job.webapp.tabId!==sender.tab.id||job.webapp.userId!==message.userId||job.webapp.requestId!==message.requestId)throw Error('현재 계정에서 시작한 수집을 찾지 못했습니다. 다시 시작해주세요.');
  if(message.type==='stopApplicationCollection'&&job.status==='running'){
