@@ -3,7 +3,7 @@ export function Brand() {
   return (
     <a
       href="/"
-      className="inline-flex items-center gap-2.5 font-semibold tracking-tight"
+      className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap font-semibold tracking-tight"
     >
       <Image src="/logo.svg" alt="" width={32} height={32} className="size-8" />
       <span>

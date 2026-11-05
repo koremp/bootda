@@ -35,7 +35,8 @@ it("keeps authenticated requests and API requests on their normal paths", async 
     (await proxy(new NextRequest("https://boot-da.vercel.app/"))).status,
   ).toBe(200);
   expect(
-    (await proxy(new NextRequest("https://boot-da.vercel.app/kanban"))).status,
+    (await proxy(new NextRequest("https://boot-da.vercel.app/kanban")))
+      .status,
   ).toBe(200);
   mocks.claims.mockResolvedValue({ data: null, error: null });
   expect(
@@ -48,18 +49,7 @@ it("keeps authenticated requests and API requests on their normal paths", async 
 });
 it("keeps the intro public and sends invalid home sessions to the intro", async () => {
   const { proxy } = await import("@/proxy");
-  mocks.claims.mockResolvedValue({
-    data: null,
-    error: new Error("Expired session"),
-  });
-  expect(
-    (await proxy(new NextRequest("https://boot-da.vercel.app/"))).headers.get(
-      "location",
-    ),
-  ).toBe("https://boot-da.vercel.app/intro");
-  expect(
-    (
-      await proxy(new NextRequest("https://boot-da.vercel.app/intro"))
-    ).headers.get("location"),
-  ).toBeNull();
+  mocks.claims.mockResolvedValue({ data: null, error: new Error("Expired session") });
+  expect((await proxy(new NextRequest("https://boot-da.vercel.app/"))).headers.get("location")).toBe("https://boot-da.vercel.app/intro");
+  expect((await proxy(new NextRequest("https://boot-da.vercel.app/intro"))).headers.get("location")).toBeNull();
 });

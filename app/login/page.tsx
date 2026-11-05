@@ -24,12 +24,7 @@ export default async function LoginPage({
       <div className="mx-auto max-w-[1440px]">
         <div className="flex items-center justify-between gap-4">
           <Brand />
-          <Link
-            href="/intro"
-            className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-          >
-            붙다는 어떤 서비스인가요? ↗
-          </Link>
+          <Link href="/intro" className="text-xs text-muted-foreground underline-offset-4 hover:underline">붙다는 어떤 서비스인가요? ↗</Link>
         </div>
         <div className="grid min-h-[calc(100svh-100px)] items-center gap-12 py-10 lg:grid-cols-[1.1fr_1fr] lg:gap-20">
           <section className="relative hidden min-h-[680px] overflow-hidden rounded-[28px] bg-[#eaf0e2] p-12 lg:flex lg:flex-col lg:justify-between xl:p-16">
