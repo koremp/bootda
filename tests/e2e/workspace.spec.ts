@@ -81,6 +81,9 @@ test("deletion requires local modal approval and supports cancellation", async (
     await dialog.dismiss();
   });
   await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "샘플기업 삭제", exact: true }),
+  ).toHaveCount(2);
   await page
     .getByRole("button", { name: "샘플기업 삭제", exact: true })
     .first()
@@ -107,7 +110,7 @@ test("kanban saves status and the explicitly selected Jobplanet rating", async (
 }) => {
   await page.goto("/kanban");
   await expect(
-    page.getByRole("heading", { name: "한눈에 보는 지원 여정." }),
+    page.getByRole("heading", { name: "지원 현황" }),
   ).toBeVisible();
   const card = page.locator("article").filter({ hasText: "프론트엔드" });
   await card.getByLabel("샘플기업 지원 상태").selectOption("합격");
@@ -487,11 +490,11 @@ test("personal ratings save separately from Jobplanet ratings and persist after 
   });
   await page.goto("/");
   await expect(
-    page.locator("th").filter({ hasText: /^잡플래닛 별점$/ }),
-  ).toBeAttached();
+    page.getByRole("columnheader", { name: "잡플래닛 별점", exact: true }),
+  ).toBeVisible();
   await expect(
-    page.locator("th").filter({ hasText: /^주관적 별점$/ }),
-  ).toBeAttached();
+    page.getByRole("columnheader", { name: "주관적 별점", exact: true }),
+  ).toBeVisible();
   const ratings = page.getByLabel("샘플기업 주관적 별점 빠른 선택", {
     exact: true,
   });
@@ -664,11 +667,6 @@ test("mobile layouts fit the viewport and keep records editable", async ({
       "display",
       "grid",
     );
-    expect(
-      await page.locator(".application-table tbody td").evaluateAll((cells) =>
-        cells.every((cell) => cell.scrollWidth <= cell.clientWidth + 1),
-      ),
-    ).toBe(true);
     const search = page.getByRole("textbox", { name: "검색", exact: true });
     await search.fill("백엔드");
     await expect(

@@ -13,21 +13,21 @@ export function CompanyApplicationsTree({ rows }: { rows: Row[] }) {
     .sort((a, b) => a.label.localeCompare(b.label, "ko"));
   return (
     <div>
-      <p className="py-2 text-xs font-medium">
+      <p className="py-1 text-xs font-medium">
         총 {rows.length}회 지원 · {platforms.length}개 플랫폼
       </p>
       <div className="mb-1 flex flex-wrap gap-1.5">
         {platforms.map((platform) => (
           <span
             key={platform.source}
-            className="rounded bg-muted px-2 py-1 text-[11px] text-muted-foreground"
+            className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
           >
             {platform.label} {platform.rows.length}회
           </span>
         ))}
       </div>
-      <details className="group/company text-xs">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-2 text-muted-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
+      <details className="group/company text-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5 rounded-md py-1.5 text-xs text-muted-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-3.5 transition-transform group-open/company:rotate-90" />
           <span>플랫폼·지원일별 기록 보기</span>
           <span className="ml-auto">
@@ -70,11 +70,11 @@ export function CompanyApplicationsTree({ rows }: { rows: Row[] }) {
                         <li key={key(row)}>
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium">{row.position}</span>
-                            <span className="rounded bg-muted px-2 py-1 text-[10px]">
+                            <span className="rounded bg-muted px-2 py-1 text-xs">
                               {row.status}
                             </span>
                           </div>
-                          <p className="mt-1 text-[10px] text-muted-foreground">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {platform.label}
                             {row.applicationId
                               ? " · 지원 ID " + row.applicationId
@@ -85,7 +85,7 @@ export function CompanyApplicationsTree({ rows }: { rows: Row[] }) {
                               href={row.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="mt-1 inline-flex items-center gap-1 text-[10px] text-primary underline"
+                              className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline"
                             >
                               채용공고 보기
                               <ExternalLink className="size-2.5" />

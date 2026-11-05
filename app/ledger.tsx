@@ -1,6 +1,5 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
 import { useCloudLedger, type CloudRow } from "./use-cloud-ledger";
 import {
   fields,
@@ -157,7 +156,7 @@ function RecordEditor({
             <label
               key={f}
               className={cn(
-                "grid gap-2 text-xs font-medium",
+                "grid gap-2 text-sm font-medium",
                 f === "notes" && "sm:col-span-2",
               )}
             >
@@ -241,11 +240,12 @@ function RecordEditor({
 }
 export default function Ledger({
   userId,
-  board = false,
+  board: initialBoard = false,
 }: {
   userId: string;
   board?: boolean;
 }) {
+  const [board, setBoard] = useState(initialBoard);
   const {
     rows,
     ready,
@@ -335,12 +335,18 @@ export default function Ledger({
       versions: string;
     } | null>(null);
   useEffect(() => {
-    if (
-      !board &&
-      new URLSearchParams(window.location.search).get("view") === "companies"
-    )
-      setTab("companies");
-  }, [board]);
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "companies") setTab("companies");
+    if (view === "board") setBoard(true);
+  }, []);
+  function switchView(view: "list" | "board" | "companies") {
+    setBoard(view === "board");
+    setTab(view === "companies" ? "companies" : "records");
+    const url = new URL(window.location.href);
+    if (view === "list") url.searchParams.delete("view");
+    else url.searchParams.set("view", view);
+    window.history.replaceState(null, "", url);
+  }
   useEffect(() => {
     setPage(1);
   }, [
@@ -783,23 +789,20 @@ export default function Ledger({
     setDateTo("");
     setRepeatedOnly(false);
     setPage(1);
-    if (companies && board)
-      window.location.assign("/?view=companies&summary=all");
-    else setTab(companies ? "companies" : "records");
+    if (companies) switchView("companies");
+    else if (tab === "companies") switchView("list");
   }
   return (
-    <main className="workspace-width career-workspace mx-auto max-w-[1480px] px-4 py-6 sm:px-5 md:px-10 md:py-12">
+    <main className="workspace-width career-workspace mx-auto max-w-[1920px] px-4 py-6 sm:px-5 md:px-10 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="eyebrow">MY CAREER WORKSPACE</p>
           <h1 className="mt-3 text-[28px] font-semibold tracking-[-.045em] md:text-3xl">
-            {board ? "한눈에 보는 지원 여정" : "나의 지원 기록"}
+            지원 현황
             <span className="text-primary">.</span>
           </h1>
-          <p className="mt-2 text-[13px] text-muted-foreground">
-            {board
-              ? "카드를 이동하며 다음 단계를 준비하세요."
-              : "어제의 지원부터 내일의 기회까지, 빠짐없이 기록하세요."}
+          <p className="mt-2 text-sm text-muted-foreground">
+            목록과 보드로 지원 진행 상황을 확인하고 관리하세요.
           </p>
         </div>
         <Button disabled={!ready || saving} onClick={add}>
@@ -887,53 +890,54 @@ export default function Ledger({
             )}
           >
             <div className="mb-5 flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 {stat.label}
               </span>
               <stat.icon className="size-4 text-primary/60" />
             </div>
             <p className="text-[30px] font-semibold leading-none tracking-tight">
               {ready ? stat.value : "–"}
-              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-sm font-normal text-muted-foreground">
                 {stat.unit}
               </span>
             </p>
-            <p className="mt-3 text-[10px] text-muted-foreground">
-              {stat.hint}
-            </p>
+            <p className="mt-3 text-xs text-muted-foreground">{stat.hint}</p>
           </button>
         ))}
       </section>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b">
         <nav
           aria-label="보기 방식"
-          className="flex w-full justify-between gap-3 text-xs sm:w-auto sm:justify-start sm:gap-5"
+          className="flex w-full justify-between gap-3 text-sm sm:w-auto sm:justify-start sm:gap-5"
         >
-          <Link
+          <button
             className={cn(
               "flex items-center gap-2 border-b-2 pb-4",
               !board && tab === "records"
                 ? "border-primary font-semibold text-primary"
                 : "border-transparent text-muted-foreground",
             )}
-            href="/"
-            onClick={() => setTab("records")}
+            type="button"
+            aria-pressed={!board && tab === "records"}
+            onClick={() => switchView("list")}
           >
             <Table2 className="size-3.5" />
-            전체 기록
-          </Link>
-          <Link
+            목록 보기
+          </button>
+          <button
             className={cn(
               "flex items-center gap-2 border-b-2 pb-4",
               board
                 ? "border-primary font-semibold text-primary"
                 : "border-transparent text-muted-foreground",
             )}
-            href="/kanban"
+            type="button"
+            aria-pressed={board}
+            onClick={() => switchView("board")}
           >
             <Columns3 className="size-3.5" />
-            칸반 보드
-          </Link>
+            보드 보기
+          </button>
           <button
             className={cn(
               "flex items-center gap-2 border-b-2 pb-4",
@@ -941,10 +945,9 @@ export default function Ledger({
                 ? "border-primary font-semibold text-primary"
                 : "border-transparent text-muted-foreground",
             )}
-            onClick={() => {
-              if (board) window.location.assign("/?view=companies");
-              else setTab("companies");
-            }}
+            type="button"
+            aria-pressed={!board && tab === "companies"}
+            onClick={() => switchView("companies")}
           >
             <Building2 className="size-3.5" />
             회사별 보기
@@ -952,7 +955,7 @@ export default function Ledger({
         </nav>
         <div
           role="status"
-          className="mb-3 flex items-center gap-2 text-[10px] text-muted-foreground"
+          className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"
         >
           <span
             className={cn(
@@ -1150,7 +1153,7 @@ export default function Ledger({
             </select>
             <fieldset
               aria-label="채용플랫폼 필터"
-              className="flex flex-wrap items-center gap-3 rounded-md border bg-white px-3 py-2 text-xs"
+              className="flex flex-wrap items-center gap-3 rounded-md border bg-white px-3 py-2 text-sm"
             >
               <legend className="px-1">채용플랫폼</legend>
               <label className="flex cursor-pointer items-center gap-2">
@@ -1194,7 +1197,7 @@ export default function Ledger({
                   </label>
                 ))}
             </fieldset>
-            <label className="flex cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-xs">
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm">
               <input
                 type="checkbox"
                 checked={repeatedOnly}
@@ -1254,26 +1257,26 @@ export default function Ledger({
             </Button>
             <p
               role="status"
-              className="flex items-center text-xs text-muted-foreground"
+              className="flex items-center text-sm text-muted-foreground"
             >
               {accountFilterMessage}
             </p>
             <p
               role="status"
-              className="flex items-center text-xs text-muted-foreground"
+              className="flex items-center text-sm text-muted-foreground"
             >
               검색 결과 총 {totalItems}건
               {!board && tab === "companies"
                 ? ` · 지원 기록 ${visible.length}건`
                 : ""}
             </p>
-            <p className="flex items-center text-xs text-muted-foreground">
+            <p className="flex items-center text-sm text-muted-foreground">
               {filterStorageError
                 ? "필터를 저장하지 못했습니다. 브라우저 저장 설정을 확인해주세요."
                 : "검색 조건은 이 브라우저에 자동 저장됩니다."}
             </p>
             {dateFrom && dateTo && dateFrom > dateTo && (
-              <p role="alert" className="error text-xs">
+              <p role="alert" className="error text-sm">
                 시작일은 종료일보다 늦을 수 없습니다.
               </p>
             )}
@@ -1302,7 +1305,7 @@ export default function Ledger({
               variant="ghost"
               size="sm"
               onClick={legacy}
-              className="text-xs text-muted-foreground"
+              className="text-sm text-muted-foreground"
             >
               이전 기록 가져오기
             </Button>
@@ -1330,7 +1333,7 @@ export default function Ledger({
             <Button
               variant="ghost"
               size="sm"
-              className="text-xs text-muted-foreground hover:text-destructive"
+              className="text-sm text-muted-foreground hover:text-destructive"
               disabled={!rows.length}
               onClick={() => void remove(rows.map(key))}
             >
@@ -1342,14 +1345,14 @@ export default function Ledger({
         {!!changes.length && (
           <section className="mb-5 rounded-xl border bg-[#edf2e7] p-5">
             <h2 className="font-semibold">가져오기 미리보기</h2>
-            <p className="my-2 text-xs text-muted-foreground">
+            <p className="my-2 text-sm text-muted-foreground">
               상태 변경만 반영하며 기존 메모와 기업 정보는 유지합니다.
             </p>
             <div className="max-h-60 overflow-auto">
               {changes.map((c, i) => (
                 <label
                   key={i}
-                  className="flex items-center gap-3 border-b py-3 text-xs"
+                  className="flex items-center gap-3 border-b py-3 text-sm"
                 >
                   <input
                     type="checkbox"
@@ -1413,7 +1416,7 @@ export default function Ledger({
           </section>
         )}
         {selectedCount > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3 text-xs">
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3 text-sm">
             <span>{selectedCount}건 선택</span>
             <Button
               size="sm"
@@ -1465,7 +1468,7 @@ export default function Ledger({
           </div>
         ) : board ? (
           <>
-            <label className="mb-3 flex items-center gap-2 text-xs">
+            <label className="mb-3 flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 aria-label="현재 검색 결과 전체 선택"
@@ -1490,7 +1493,7 @@ export default function Ledger({
               />
               현재 검색 결과 전체 선택
             </label>
-            <p className="mb-4 text-xs text-muted-foreground">
+            <p className="mb-4 text-sm text-muted-foreground">
               카드를 다른 열로 끌어놓거나, 카드의 상태 선택 메뉴를 이용하세요.
               변경은 계정에 저장됩니다.
             </p>
@@ -1520,7 +1523,7 @@ export default function Ledger({
                       void changeStatus(id, stage);
                   }}
                 >
-                  <h2 className="mb-4 flex items-center gap-2 px-1 text-xs font-semibold">
+                  <h2 className="mb-4 flex items-center gap-2 px-1 text-sm font-semibold">
                     <span
                       className={cn(
                         "size-2 rounded-full",
@@ -1570,7 +1573,7 @@ export default function Ledger({
                               openCompanyMenu(event, r.company)
                             }
                             onClick={() => setCompany(companyKey(r.company))}
-                            className="text-left text-[13px] font-semibold hover:text-primary"
+                            className="text-left text-sm font-semibold hover:text-primary"
                           >
                             <CompanyLogo
                               rows={
@@ -1583,12 +1586,12 @@ export default function Ledger({
                           </button>
                           <GripVertical className="size-3.5 text-muted-foreground/50" />
                         </div>
-                        <p className="mb-3 mt-2 text-xs text-muted-foreground">
+                        <p className="mb-3 mt-2 text-sm text-muted-foreground">
                           {r.position}
                         </p>
                         {(companyGroups.get(companyKey(r.company))?.rows
                           .length || 0) > 1 && (
-                          <span className="mb-3 inline-block rounded bg-muted px-2 py-1 text-[10px] text-primary">
+                          <span className="mb-3 inline-block rounded bg-muted px-2 py-1 text-xs text-primary">
                             같은 회사{" "}
                             {
                               companyGroups.get(companyKey(r.company))?.rows
@@ -1597,7 +1600,7 @@ export default function Ledger({
                             건
                           </span>
                         )}
-                        <div className="flex items-center justify-between border-t pt-3 text-[10px] text-muted-foreground">
+                        <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                           <span>{r.appliedAt || "날짜 미입력"}</span>
                           <div className="flex">
                             <Button
@@ -1623,7 +1626,7 @@ export default function Ledger({
                         </div>
                         <select
                           aria-label={`${r.company} 지원 상태`}
-                          className="native-select mt-3 h-8 w-full text-xs"
+                          className="native-select mt-3 h-8 w-full text-sm"
                           value={r.status}
                           onChange={(e) =>
                             void changeStatus(key(r), e.target.value)
@@ -1639,7 +1642,7 @@ export default function Ledger({
                       </article>
                     ))}
                   {!visible.some(({ r }) => stageFor(r.status) === stage) && (
-                    <p className="py-12 text-center text-[11px] text-muted-foreground">
+                    <p className="py-12 text-center text-xs text-muted-foreground">
                       {stage === "기타"
                         ? "직접 입력한 상태"
                         : "이 단계의 지원 기록이 없어요"}
@@ -1650,103 +1653,133 @@ export default function Ledger({
             </div>
           </>
         ) : tab === "companies" ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleCompanies
-              .slice(pageStart, pageStart + pageSize)
-              .map((g) => {
-                const info = companyInfo(g.rows);
-                return (
-                  <Card key={g.id} className="gap-4 p-5 shadow-none">
-                    <div className="flex justify-between">
-                      <div className="flex items-center gap-3">
-                        <CompanyLogo rows={g.rows} />
-                        <div>
-                          <h2
-                            tabIndex={0}
-                            onContextMenu={(event) =>
-                              openCompanyMenu(event, g.name)
-                            }
-                            className="text-sm font-semibold"
-                          >
-                            {g.name}
-                          </h2>
-                          <p className="mt-1 text-[11px] text-muted-foreground">
-                            지원 {g.rows.length}건 · 직무{" "}
-                            {new Set(g.rows.map((r) => r.position)).size}개
-                          </p>
-                        </div>
-                      </div>
-                      {g.rows.length > 1 && (
-                        <Badge variant="secondary" className="h-6 text-[10px]">
-                          여러 번 지원
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Array.from(new Set(g.rows.map((r) => r.status))).map(
-                        (s) => (
-                          <Badge
-                            key={s}
-                            variant="secondary"
-                            className={statusColors[stageFor(s)]}
-                          >
-                            {s}
-                          </Badge>
-                        ),
-                      )}
-                    </div>
-                    <div className="rounded-lg bg-muted/70 p-3 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground">
-                          잡플래닛 별점
-                        </span>
-                        <Star className="size-3 text-amber-500" />
-                        {info?.rating !== undefined
-                          ? `${info.rating.toFixed(1)}${info.reviewCount !== undefined ? "/" + info.reviewCount.toLocaleString() + "개" : ""}`
-                          : info?.state === "missing" || info?.state === "ok"
-                            ? "잡플래닛 평점 없음"
-                            : "평점 미확인"}
-                        <span className="ml-auto text-muted-foreground">
-                          {info?.reviewCount !== undefined
-                            ? "리뷰 기준"
-                            : info?.state === "missing"
-                              ? "잡플래닛 평점 없음"
-                              : info?.state === "blocked"
-                                ? "접근 차단"
-                                : "잡플래닛 미연결"}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">
-                          주관적 별점
-                        </span>
-                        <PersonalRatingSelect
-                          company={g.name}
-                          value={info?.personalRating}
-                          disabled={saving}
-                          onChange={(rating) =>
-                            updatePersonalRating(g.id, rating)
-                          }
-                        />
-                      </div>
-                      {info?.note && (
-                        <p className="mt-2 line-clamp-2 leading-5 text-muted-foreground">
-                          {info.note}
-                        </p>
-                      )}
-                    </div>
-                    <CompanyApplicationsTree rows={g.rows} />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCompany(g.id)}
+          <div className="pb-2">
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              {visibleCompanies
+                .slice(pageStart, pageStart + pageSize)
+                .map((g) => {
+                  const info = companyInfo(g.rows);
+                  return (
+                    <Card
+                      key={g.id}
+                      className="min-w-0 gap-2.5 rounded-xl p-3.5 shadow-none"
                     >
-                      잡플래닛 별점 / 주관적 별점 관리
-                      <ExternalLink className="size-3" />
-                    </Button>
-                  </Card>
-                );
-              })}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <CompanyLogo rows={g.rows} />
+                          <div className="min-w-0">
+                            <h2
+                              tabIndex={0}
+                              onContextMenu={(event) =>
+                                openCompanyMenu(event, g.name)
+                              }
+                              className="break-words text-base font-bold leading-5 tracking-tight text-foreground"
+                            >
+                              {g.name}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              지원{" "}
+                              <strong className="font-bold tabular-nums text-primary">
+                                {g.rows.length}건
+                              </strong>{" "}
+                              · 직무{" "}
+                              {new Set(g.rows.map((r) => r.position)).size}개
+                            </p>
+                          </div>
+                        </div>
+                        {g.rows.length > 1 && (
+                          <Badge
+                            variant="secondary"
+                            className="h-5 shrink-0 px-1.5 text-xs"
+                          >
+                            여러 번 지원
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Array.from(new Set(g.rows.map((r) => r.status))).map(
+                          (s) => (
+                            <Badge
+                              key={s}
+                              variant="secondary"
+                              className={cn(
+                                "px-2 py-0.5 text-xs font-bold",
+                                statusColors[stageFor(s)],
+                              )}
+                            >
+                              {s}
+                            </Badge>
+                          ),
+                        )}
+                      </div>
+                      <div className="rounded-md bg-muted/70 p-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-muted-foreground">
+                            잡플래닛 별점
+                          </span>
+                          <Star className="size-3 text-amber-500" />
+                          {info?.rating !== undefined ? (
+                            <span className="inline-flex items-baseline gap-1">
+                              <strong className="text-sm font-bold tabular-nums text-foreground">
+                                {info.rating.toFixed(1)}
+                              </strong>
+                              {info.reviewCount !== undefined && (
+                                <span className="text-xs text-muted-foreground">
+                                  / {info.reviewCount.toLocaleString()}개
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {info?.state === "missing" || info?.state === "ok"
+                                ? "잡플래닛 평점 없음"
+                                : "평점 미확인"}
+                            </span>
+                          )}
+                          <span className="ml-auto text-muted-foreground">
+                            {info?.reviewCount !== undefined
+                              ? "리뷰 기준"
+                              : info?.state === "missing"
+                                ? "잡플래닛 평점 없음"
+                                : info?.state === "blocked"
+                                  ? "접근 차단"
+                                  : "잡플래닛 미연결"}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">
+                            주관적 별점
+                          </span>
+                          <PersonalRatingSelect
+                            company={g.name}
+                            value={info?.personalRating}
+                            disabled={saving}
+                            onChange={(rating) =>
+                              updatePersonalRating(g.id, rating)
+                            }
+                          />
+                        </div>
+                        {info?.note && (
+                          <p className="mt-1.5 line-clamp-2 leading-4 text-muted-foreground">
+                            {info.note}
+                          </p>
+                        )}
+                      </div>
+                      <CompanyApplicationsTree rows={g.rows} />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        aria-label={`${g.name} 잡플래닛 별점 / 주관적 별점 관리`}
+                        onClick={() => setCompany(g.id)}
+                      >
+                        별점 관리
+                        <ExternalLink className="size-3" />
+                      </Button>
+                    </Card>
+                  );
+                })}
+            </div>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border bg-white">
@@ -1819,7 +1852,7 @@ export default function Ledger({
                           <div>
                             <div className="flex items-center gap-2">
                               <button
-                                className="text-[13px] font-semibold hover:text-primary"
+                                className="text-sm font-bold tracking-tight text-foreground hover:text-primary"
                                 onContextMenu={(event) =>
                                   openCompanyMenu(event, r.company)
                                 }
@@ -1830,15 +1863,15 @@ export default function Ledger({
                                 {r.company}
                               </button>
                               {g && g.rows.length > 1 && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                                   {g.rows.length}건 지원
                                 </span>
                               )}
                             </div>
-                            <p className="mt-1 text-xs text-muted-foreground">
+                            <p className="mt-1 text-sm font-medium text-foreground/85">
                               {r.position}
                             </p>
-                            <span className="mt-1 inline-block text-[9px] text-muted-foreground/70">
+                            <span className="mt-1 inline-block text-xs text-muted-foreground/70">
                               {sourceLabel(r.source)}{" "}
                               {r.url && (
                                 <a
@@ -1856,7 +1889,7 @@ export default function Ledger({
                       </TableCell>
                       <TableCell
                         data-label="지원일"
-                        className="text-xs tabular-nums text-muted-foreground"
+                        className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground"
                       >
                         {r.appliedAt || "–"}
                       </TableCell>
@@ -1864,7 +1897,7 @@ export default function Ledger({
                         <select
                           aria-label={`${r.company} 지원 상태`}
                           className={cn(
-                            "h-8 max-w-40 rounded-md border-0 px-2 text-xs font-medium outline-none focus:ring-2 focus:ring-ring/30",
+                            "h-8 max-w-40 rounded-md border-0 px-2 text-sm font-bold outline-none focus:ring-2 focus:ring-ring/30",
                             statusColors[stageFor(r.status)],
                           )}
                           value={r.status}
@@ -1882,7 +1915,12 @@ export default function Ledger({
                       </TableCell>
                       <TableCell data-label="잡플래닛 별점">
                         <button
-                          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"
+                          className={cn(
+                            "flex items-center gap-1.5 text-sm hover:text-primary",
+                            info?.rating !== undefined
+                              ? "font-bold tabular-nums text-foreground"
+                              : "text-muted-foreground",
+                          )}
                           onContextMenu={(event) =>
                             openCompanyMenu(event, r.company)
                           }
@@ -1913,7 +1951,7 @@ export default function Ledger({
                           key={r.notes}
                           defaultValue={r.notes}
                           maxLength={2000}
-                          className="h-8 min-w-36 truncate border-transparent px-2 text-xs shadow-none hover:border-input"
+                          className="h-8 min-w-36 truncate border-transparent px-2 text-sm shadow-none hover:border-input"
                           placeholder="메모 남기기…"
                           onBlur={(e) => {
                             if (
@@ -1932,7 +1970,7 @@ export default function Ledger({
                           }}
                         />
                         {!!r.history?.length && (
-                          <details className="mt-1 px-2 text-[10px] text-muted-foreground">
+                          <details className="mt-1 px-2 text-xs text-muted-foreground">
                             <summary>변경 이력 {r.history.length}회</summary>
                             {r.history.map((h, j) => (
                               <p className="py-2" key={j}>
@@ -1980,7 +2018,7 @@ export default function Ledger({
                     ? "조건에 맞는 기록이 없어요"
                     : "첫 지원 기록을 남겨보세요"}
                 </h2>
-                <p className="mx-auto max-w-sm text-xs leading-6 text-muted-foreground">
+                <p className="mx-auto max-w-sm text-sm leading-6 text-muted-foreground">
                   {rows.length
                     ? "검색어나 상태, 지원일 필터를 변경해보세요."
                     : "직접 기록을 추가하거나, CSV·JSON 파일을 가져오세요. Chrome 확장으로 모은 기록도 함께 관리할 수 있어요."}
@@ -2000,7 +2038,7 @@ export default function Ledger({
           </div>
         )}
         {!board && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
             <p aria-live="polite">
               {tab === "companies" ? "회사" : "기록"} {totalItems}건 중{" "}
               {totalItems ? pageStart + 1 : 0}–
@@ -2061,7 +2099,7 @@ export default function Ledger({
             </div>
           </div>
         )}
-        <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[10px] leading-6 text-muted-foreground">
+        <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs leading-6 text-muted-foreground">
           <p>
             {board
               ? "드래그 또는 상태 메뉴로 지원 단계를 바꿀 수 있습니다."
@@ -2098,7 +2136,7 @@ export default function Ledger({
           </a>
           <button
             role="menuitem"
-            className="w-full rounded-md p-2.5 text-left text-xs outline-none hover:bg-muted focus:bg-muted"
+            className="w-full rounded-md p-2.5 text-left text-sm outline-none hover:bg-muted focus:bg-muted"
             onClick={() => {
               setCompany(companyKey(companyMenu.company));
               setCompanyMenu(null);
@@ -2106,7 +2144,7 @@ export default function Ledger({
           >
             지원일별 기록 · 기업 정보
           </button>
-          <p className="px-2.5 py-1 text-[10px] text-muted-foreground">
+          <p className="px-2.5 py-1 text-xs text-muted-foreground">
             페이지 연결에는 확장 v1.7.0이 필요합니다.
           </p>
         </div>
