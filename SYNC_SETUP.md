@@ -11,6 +11,8 @@
 
 # 지원 기록 DB 저장 및 확장 자동 동기화
 
+5,000건을 초과하는 전체 기록 삭제를 활성화하려면 새 DB와 기존 DB 모두에 `supabase/migrations/20261105083032_delete_all_applications.sql`을 적용하세요. `supabase/verify-delete-all.sql`로 5,001건 삭제, 변경 충돌, 다른 계정 보호를 검증할 수 있습니다.
+
 ## 처음 한 번
 
 1. 운영 웹앱에 확장 인증 경로를 배포하고 [AUTH_SETUP.md](AUTH_SETUP.md)의 Supabase URL 설정을 적용합니다. 로컬 개발에서는 `pnpm dev`를 실행합니다.

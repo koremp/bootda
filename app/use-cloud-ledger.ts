@@ -76,9 +76,10 @@ export function useCloudLedger(userId: string) {
     };
   }, [refresh]);
   async function write(
-    mode: "import" | "mutate",
+    mode: "import" | "mutate" | "deleteAll",
     records: unknown[],
     optimisticRows?: CloudRow[],
+    snapshot?: string,
   ) {
     if (locked.current) return false;
     locked.current = true;
@@ -93,7 +94,7 @@ export function useCloudLedger(userId: string) {
       const response = await fetch("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Boot-Da": "1" },
-        body: JSON.stringify({ mode, records, expectedUserId: userId }),
+        body: JSON.stringify({ mode, records, expectedUserId: userId, snapshot }),
       });
       const body = await response.json();
       if (!response.ok) throw Error(body.error || "DB 저장 실패");
@@ -205,12 +206,17 @@ export function useCloudLedger(userId: string) {
       void drainStatuses();
     });
   }
-  async function save(next: Row[]) {
+  async function save(next: Row[], rename?: { from: string; to: string }) {
     const oldMap = new Map(rows.map((row) => [key(row), row])),
       nextMap = new Map(next.map((row) => [key(row), row]));
     const actions = [];
+    if (rename) {
+      const original = oldMap.get(rename.from);
+      if (!original?.dbKey) return false;
+      oldMap.set(rename.to, original);
+    }
     for (const old of rows)
-      if (!nextMap.has(key(old)))
+      if (key(old) !== rename?.from && !nextMap.has(key(old)))
         actions.push({ op: "delete", key: old.dbKey, revision: old.revision });
     for (const row of next) {
       const old = oldMap.get(key(row));
@@ -229,6 +235,23 @@ export function useCloudLedger(userId: string) {
     if (!actions.length) return true;
     return write("mutate", actions, next);
   }
+  async function deleteAll() {
+    if (rows.some((row) => !row.dbKey || !Number.isSafeInteger(row.revision))) {
+      setError("기록의 버전을 확인할 수 없습니다. DB 새로고침 후 다시 시도하세요.");
+      return false;
+    }
+    try {
+      const fingerprint = rows.map((row) => `${row.dbKey}:${row.revision}`).sort().join(",");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprint));
+      const snapshot = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      return write("deleteAll", [], [], snapshot);
+    } catch {
+      setError("삭제할 기록을 확인하지 못했습니다. 다시 시도해주세요.");
+      return false;
+    }
+  }
   return {
     rows,
     ready,
@@ -237,6 +260,7 @@ export function useCloudLedger(userId: string) {
     error,
     setError,
     save,
+    deleteAll,
     changeStatus,
     importRows: (records: Row[]) => write("import", records),
     refresh: () =>

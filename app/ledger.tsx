@@ -255,6 +255,7 @@ export default function Ledger({
     error,
     setError,
     save,
+    deleteAll,
     changeStatus,
     importRows,
     refresh,
@@ -334,6 +335,7 @@ export default function Ledger({
     [pendingDelete, setPendingDelete] = useState<{
       ids: string[];
       versions: string;
+      all: boolean;
     } | null>(null);
   useEffect(() => {
     const view = new URLSearchParams(window.location.search).get("view");
@@ -739,19 +741,24 @@ export default function Ledger({
         throw Error("이미 같은 지원 기록이 있습니다.");
       const next = [...rows];
       next[index] = { ...rows[index], ...updated };
+      const from = key(original);
+      const to = key(updated);
+      if (from !== to) return await save(next, { from, to });
       return await save(next);
     } catch (e) {
       setError(String(e));
       return false;
     }
   }
-  function remove(ids: string[]) {
+  function remove(ids: string[], all = false) {
     if (!ids.length || saving) return;
+    const selected = new Set(ids);
     setPendingDelete({
       ids: [...ids],
+      all,
       versions: JSON.stringify(
         rows
-          .filter((r) => ids.includes(key(r)))
+          .filter((r) => selected.has(key(r)))
           .map((r) => [key(r), r.revision]),
       ),
     });
@@ -1341,7 +1348,7 @@ export default function Ledger({
               size="sm"
               className="text-sm text-muted-foreground hover:text-destructive"
               disabled={!rows.length}
-              onClick={() => void remove(rows.map(key))}
+              onClick={() => void remove(rows.map(key), true)}
             >
               <Trash2 className="size-3.5" />
               전체 기록 삭제
@@ -2158,15 +2165,16 @@ export default function Ledger({
           count={pendingDelete.ids.length}
           onClose={() => setPendingDelete(null)}
           onConfirm={async () => {
+            const selected = new Set(pendingDelete.ids);
             const current = JSON.stringify(
               rows
-                .filter((r) => pendingDelete.ids.includes(key(r)))
+                .filter((r) => pendingDelete.all || selected.has(key(r)))
                 .map((r) => [key(r), r.revision]),
             );
             if (current !== pendingDelete.versions) return false;
-            const ok = await save(
-              rows.filter((r) => !pendingDelete.ids.includes(key(r))),
-            );
+            const ok = pendingDelete.all && rows.length > 5000
+              ? await deleteAll()
+              : await save(rows.filter((r) => !selected.has(key(r))));
             if (ok) setChecked([]);
             return ok;
           }}

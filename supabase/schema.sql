@@ -102,7 +102,7 @@ begin
  if p_batch_id is not null then insert into public.application_sync_batches(user_id,batch_id,result) values(uid,p_batch_id,saved_result); end if;
  return saved_result;
 end;
-$function$
+$function$;
 
 revoke all on function public.apply_application_changes(text,jsonb,boolean,boolean,uuid) from public,anon;
 grant execute on function public.apply_application_changes(text,jsonb,boolean,boolean,uuid) to authenticated;

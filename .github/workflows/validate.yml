@@ -1,6 +1,7 @@
 name: Validate pull request
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -13,6 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and verify the schema on a fresh database
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local-test
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/database-auth.sql \
+            -f supabase/schema.sql -f supabase/account-deletion.sql \
+            -f supabase/migrations/20261105083032_delete_all_applications.sql \
+            -f supabase/verify.sql -f supabase/verify-account-deletion.sql \
+            -f supabase/verify-delete-all.sql
+
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
