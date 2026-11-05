@@ -63,6 +63,7 @@ export function useCloudLedger(userId: string) {
     };
     window.addEventListener("focus", update);
     window.addEventListener("boot-da-synced", update);
+    window.addEventListener("boot-da-good-job-synced", update);
     window.addEventListener("job-ledger-synced", update);
     const timer = setInterval(update, 15000);
     return () => {
@@ -70,6 +71,7 @@ export function useCloudLedger(userId: string) {
       clearInterval(timer);
       window.removeEventListener("focus", update);
       window.removeEventListener("boot-da-synced", update);
+      window.removeEventListener("boot-da-good-job-synced", update);
       window.removeEventListener("job-ledger-synced", update);
     };
   }, [refresh]);
