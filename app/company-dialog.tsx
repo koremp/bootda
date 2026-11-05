@@ -15,6 +15,7 @@ export default function CompanyDialog({
   searchInProgress = false,
   onSave,
   onClose,
+  onRequestSearch,
 }: {
   company: string;
   count: number;
@@ -23,6 +24,7 @@ export default function CompanyDialog({
   searchInProgress?: boolean;
   onSave: (data: CompanyInfo) => Promise<boolean>;
   onClose: () => void;
+  onRequestSearch?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const active = useRef(true);
@@ -195,7 +197,7 @@ export default function CompanyDialog({
         type="button"
         className="my-6 flex w-full items-center justify-between rounded-lg border bg-muted/50 p-4 text-sm font-medium text-primary disabled:cursor-wait disabled:opacity-50"
         disabled={busy || searchInProgress}
-        onClick={() => void discover()}
+        onClick={() => onRequestSearch ? onRequestSearch() : void discover()}
       >
         잡플래닛에서 회사 찾기
         {busy ? (

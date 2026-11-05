@@ -25,6 +25,9 @@ export function useCompanyLinks(
     };
   }, []);
   const attempted = useRef(new Set<string>());
+  const deferred = useRef(new Set<string>());
+  const manualPhase = useRef(false);
+  const directSelection = useRef(false);
   const targets = useRef(new Set<string>());
   const refreshExisting = useRef(false);
   const [paused, setPaused] = useState(true),
@@ -48,6 +51,12 @@ export function useCompanyLinks(
   const [progress, setProgress] = useState({
     total: 0,
     completed: 0,
+    automaticCompleted: 0,
+    linkedCompleted: 0,
+    manualRemaining: 0,
+    automaticChecked: 0,
+    phase: "automatic" as "automatic" | "manual",
+    directSelection: false,
     current: 0,
     label: "",
   });
@@ -63,9 +72,14 @@ export function useCompanyLinks(
   }, [paused]);
   useEffect(() => {
     if (!ready || saving || paused || loading) return;
-    const group = groupCompanies(rows).find(
+    const groups = groupCompanies(rows);
+    let group = groups.find(
       (g) => targets.current.has(g.id) && !attempted.current.has(g.id),
     );
+    if (!group && deferred.current.size) {
+      manualPhase.current = true;
+      group = groups.find((g) => deferred.current.has(g.id));
+    }
     if (!group) {
       if (batch.current.total && batch.current.current) {
         setStatus(
@@ -84,19 +98,24 @@ export function useCompanyLinks(
       if (cancelled) return;
       started = true;
       attempted.current.add(group.id);
+      if (manualPhase.current) deferred.current.delete(group.id);
       setLoading(true);
       setStatus(
         group.name +
-          " · 확장 연결 확인 후 잡플래닛 화면에서 회사를 선택해주세요.",
+          (manualPhase.current
+            ? directSelection.current ? " · 검색 결과에서 회사를 직접 선택해주세요." : " · 자동 연동 완료 · 남은 회사를 직접 선택해주세요."
+            : " · 백그라운드 평점 확인 중 · 미일치 회사는 나중에 선택합니다."),
       );
       try {
         const currentProgress = {
           ...batch.current,
-          current: attempted.current.size,
-          label: group.name + " · 회사 선택 대기",
+          phase: manualPhase.current ? "manual" as const : "automatic" as const,
+          current: manualPhase.current ? batch.current.completed + 1 : attempted.current.size,
+          label: group.name + (manualPhase.current ? " · 남은 회사 직접 선택" : " · 백그라운드 평점 확인 중"),
         };
         updateProgress(currentProgress, false);
         const result = await lookupJobplanet({
+          mode: directSelection.current ? "direct" : manualPhase.current ? "manual" : "automatic",
           company: group.name,
           postings: latest.current
             .filter((row) => companyKey(row.company) === group.id && row.url)
@@ -112,6 +131,12 @@ export function useCompanyLinks(
           generation.current !== currentGeneration
         )
           return;
+        if (result.state === "deferred") {
+          deferred.current.add(group.id);
+          updateProgress({ ...batch.current, automaticChecked: batch.current.automaticChecked + 1, manualRemaining: batch.current.manualRemaining + 1, label: group.name + " · 자동 검색 후 직접 선택 예정" });
+          setStatus(group.name + " · 직접 선택 대기 · 다음 회사 자동 검색 중");
+          return;
+        }
         if (result.state === "blocked") {
           updateProgress({ ...batch.current, label: "접근 차단 · 검색 중지" });
           setPaused(true);
@@ -155,6 +180,10 @@ export function useCompanyLinks(
         updateProgress({
           ...batch.current,
           completed: batch.current.completed + (ok ? 1 : 0),
+          linkedCompleted: batch.current.linkedCompleted + (ok && result.matched && result.state === "ok" ? 1 : 0),
+          automaticChecked: batch.current.automaticChecked + (!manualPhase.current ? 1 : 0),
+          automaticCompleted: batch.current.automaticCompleted + (ok && !manualPhase.current && result.matched && result.state === "ok" ? 1 : 0),
+          manualRemaining: batch.current.manualRemaining - (ok && manualPhase.current ? 1 : 0),
           label: group.name + (ok ? " · 저장 완료" : " · 저장 실패"),
         });
         setStatus(
@@ -187,7 +216,7 @@ export function useCompanyLinks(
           setTick((n) => n + 1);
         }
       }
-    }, 1200);
+    }, 150);
     return () => {
       // Saving a personal rating must not discard a company selection already
       // pending in Jobplanet. Pause and unmount are checked before applying it.
@@ -200,9 +229,12 @@ export function useCompanyLinks(
     progress,
     status,
     paused,
-    retry: (companyIds?: string[]) => {
+    retry: (companyIds?: string[], mode: "automatic" | "direct" = "automatic") => {
       generation.current++;
       attempted.current.clear();
+      deferred.current.clear();
+      directSelection.current = mode === "direct";
+      manualPhase.current = directSelection.current;
       refreshExisting.current = companyIds !== undefined;
       const selected = companyIds === undefined ? null : new Set(companyIds);
       targets.current = new Set(
@@ -222,6 +254,12 @@ export function useCompanyLinks(
         {
           total: targets.current.size,
           completed: 0,
+          automaticCompleted: 0,
+          linkedCompleted: 0,
+          manualRemaining: directSelection.current ? targets.current.size : 0,
+          automaticChecked: 0,
+          phase: directSelection.current ? "manual" : "automatic",
+          directSelection: directSelection.current,
           current: 0,
           label: "검색 준비 중",
         },

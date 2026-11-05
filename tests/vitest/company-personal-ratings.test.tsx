@@ -26,6 +26,7 @@ vi.mock("@/app/use-company-links", () => ({
   useCompanyLinks: () => ({
     status: "검색 준비",
     paused: true,
+    progress: { total: 0 },
     retry: mock.retry,
   }),
 }));
@@ -165,7 +166,7 @@ it("starts a targeted rating search from the selected application company", () =
   );
   expect(mock.retry).not.toHaveBeenCalled();
   expect(
-    screen.getByRole("region", { name: "잡플래닛 검색 시작 확인" }),
+    screen.getByRole("dialog", { name: "잡플래닛 검색 시작 확인" }),
   ).toHaveTextContent("1개 회사의 잡플래닛 평점을 검색할까요?");
   fireEvent.click(
     screen.getByRole("button", { name: "검색 시작" }),
@@ -180,12 +181,12 @@ it("cancels the search confirmation without launching a lookup", () => {
     screen.getByRole("button", { name: "미연결 회사 평점 검색" }),
   );
   expect(
-    screen.getByRole("region", { name: "잡플래닛 검색 시작 확인" }),
+    screen.getByRole("dialog", { name: "잡플래닛 검색 시작 확인" }),
   ).toBeVisible();
   expect(mock.retry).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(
-    screen.queryByRole("region", { name: "잡플래닛 검색 시작 확인" }),
+    screen.queryByRole("dialog", { name: "잡플래닛 검색 시작 확인" }),
   ).not.toBeInTheDocument();
   expect(mock.retry).not.toHaveBeenCalled();
 });
@@ -202,10 +203,10 @@ it("refreshes previously linked companies with missing review counts once per co
   ];
   render(<Ledger userId="test" />);
   fireEvent.click(screen.getByRole("button", { name: "연결한 회사 평점·리뷰 수 갱신" }));
-  expect(screen.getByRole("region", { name: "잡플래닛 검색 시작 확인" }))
+  expect(screen.getByRole("dialog", { name: "잡플래닛 검색 시작 확인" }))
     .toHaveTextContent("2개 회사의 잡플래닛 평점을 검색할까요?");
   expect(mock.retry).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "검색 시작" }));
-  expect(mock.retry).toHaveBeenCalledWith(expect.arrayContaining(["샘플", "리뷰있는회사"]));
+  expect(mock.retry).toHaveBeenCalledWith(expect.arrayContaining(["샘플", "리뷰있는회사"]), "automatic");
   expect(mock.retry.mock.calls[0][0]).toHaveLength(2);
 });

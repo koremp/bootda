@@ -34,6 +34,57 @@ const rows = [
     revision: 1,
   },
 ];
+it("finishes all automatic searches before selecting deferred companies in order", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.mocked(lookupJobplanet)
+    .mockResolvedValueOnce({ state: "deferred" })
+    .mockResolvedValueOnce({ state: "ok", matched: true, rating: 4, url: "https://www.jobplanet.co.kr/companies/2" })
+    .mockResolvedValueOnce({ state: "deferred" })
+    .mockResolvedValueOnce({ state: "missing" })
+    .mockResolvedValueOnce({ state: "missing" });
+  const companies = [rows[0], { ...rows[0], company: "두번째", applicationId: "3" }, { ...rows[0], company: "세번째", applicationId: "4" }];
+  const save = vi.fn(async () => true);
+  const { result } = renderHook(() => useCompanyLinks(companies, true, false, save));
+  act(() => result.current.retry());
+  for (let i = 0; i < 5; i++) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(1300); });
+    if (i === 0) {
+      expect(save).not.toHaveBeenCalled();
+      expect(result.current.progress.completed).toBe(0);
+    }
+    expect(result.current.progress).toMatchObject([
+      { automaticCompleted: 0, manualRemaining: 1 },
+      { automaticCompleted: 1, manualRemaining: 1 },
+      { automaticCompleted: 1, manualRemaining: 2 },
+      { automaticCompleted: 1, manualRemaining: 1 },
+      { automaticCompleted: 1, manualRemaining: 0 },
+    ][i]);
+  }
+  expect(fetch.mock.calls.map(([input]) => [input.company, input.mode])).toEqual([
+    [companies[0].company, "automatic"],
+    [companies[1].company, "automatic"],
+    [companies[2].company, "automatic"],
+    [companies[0].company, "manual"],
+    [companies[2].company, "manual"],
+  ]);
+  expect(save).toHaveBeenCalledTimes(3);
+  expect(result.current.progress.completed).toBe(3);
+  expect(result.current.progress.linkedCompleted).toBe(1);
+  expect(result.current.progress.automaticChecked).toBe(3);
+  expect(fetch.mock.calls[3][0].progress).toMatchObject({ phase: "manual", automaticChecked: 3, total: 3 });
+  expect(result.current.paused).toBe(true);
+});
+it("starts direct selection without automatic discovery and tracks remaining choices", async () => {
+  vi.useFakeTimers();
+  vi.mocked(lookupJobplanet).mockResolvedValue({ state: "ok", matched: true, rating: 4, url: "https://www.jobplanet.co.kr/companies/1" });
+  const { result } = renderHook(() => useCompanyLinks(rows, true, false, vi.fn(async () => true)));
+  act(() => result.current.retry(undefined, "direct"));
+  expect(result.current.progress).toMatchObject({ phase: "manual", directSelection: true, manualRemaining: 1 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(lookupJobplanet).toHaveBeenCalledWith(expect.objectContaining({ mode: "direct" }));
+  expect(result.current.progress).toMatchObject({ automaticChecked: 0, automaticCompleted: 0, linkedCompleted: 1, manualRemaining: 0 });
+});
+
 it("queries each company once and applies the match to all applications", async () => {
   vi.useFakeTimers();
   const fetch = vi.mocked(lookupJobplanet).mockResolvedValue({
@@ -278,4 +329,5 @@ it("does not search every company when the explicit selection is empty", async (
   });
   expect(lookupJobplanet).not.toHaveBeenCalled();
   expect(result.current.progress.total).toBe(0);
+  expect(result.current.progress).toMatchObject({ automaticCompleted: 0, manualRemaining: 0 });
 });
