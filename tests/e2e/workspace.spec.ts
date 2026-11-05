@@ -241,7 +241,7 @@ test("company context menu opens a targeted search confirmation and closes with 
     name: "잡플래닛 검색 시작 확인",
   });
   await expect(confirmation).toContainText("1개 회사의 잡플래닛 평점을 검색할까요?");
-  await expect(confirmation).toContainText("샘플기업");
+  await expect(confirmation.getByRole("radio", { name: /처음부터 직접 선택/ })).toBeVisible();
 });
 test("repeated company applications expand separately by application date", async ({
   page,
@@ -354,6 +354,7 @@ for (const attribute of ["data-job-ledger-company", "data-boot-da-company"]) {
       (window as any).sent = [];
       (window as any).chrome = {
         runtime: {
+          id: "e2e-extension",
           sendMessage: async (message: any) => {
             (window as any).sent.push(message);
             return { ok: true };
