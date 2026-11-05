@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "./lib/supabase/config";
 export async function proxy(request: NextRequest) {
   const protectedPage = ["/", "/kanban"].includes(request.nextUrl.pathname);
-  const signInDestination =
-    request.nextUrl.pathname === "/" ? "/intro" : "/login";
+  const signInDestination = request.nextUrl.pathname === "/" ? "/intro" : "/login";
   const config = supabaseConfig();
   if (!config)
     return protectedPage
@@ -28,9 +27,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data, error } = await supabase.auth.getClaims();
   if (protectedPage && (error || !data?.claims?.sub)) {
-    const redirect = NextResponse.redirect(
-      new URL(signInDestination, request.url),
-    );
+    const redirect = NextResponse.redirect(new URL(signInDestination, request.url));
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     redirect.headers.set("Cache-Control", "private, no-store");
     return redirect;
