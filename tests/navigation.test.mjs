@@ -185,7 +185,12 @@ test('web app collection uses an inactive tab and acknowledges upload before clo
  assert.equal(progress.companies,1);assert.equal(progress.companyNames.length,1);assert.equal(progress.count,1);assert.ok(progress.updatedAt);
  await send({type:'startApplicationCollection',platform:'saramin',autoUpload:true,userId:'account',requestId:'22222222-2222-4222-8222-222222222222'});
  t.listeners.updated(1,{status:'complete'});await settle();
- acknowledge([{result:{error:'로그인 계정이 변경되었습니다.'}}]);await settle();
+ acknowledge([{result:{error:'일시적인 서버 오류',status:503}}]);await settle();
+ assert.equal(t.state.navigationJob.status,'uploading');
+ assert.equal(t.state.navigationJob.uploadFailures,1);
+ t.listeners.alarm({name:'navigationWatchdog'});await settle();
+ assert.equal(JSON.stringify(uploads[2]),JSON.stringify(uploads[1]));
+ acknowledge([{result:{error:'로그인 계정이 변경되었습니다.',status:409}}]);await settle();
  assert.equal(t.state.navigationJob.status,'error');assert.equal(t.state.navigationJob.uploaded,false);
  assert.match(t.state.navigationJob.error,/자동 업로드 실패/);assert.deepEqual(removed,[1]);
 

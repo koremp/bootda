@@ -1,8 +1,10 @@
+import {localRecordsKey} from './local-records.mjs';
 import {preview,key} from './core.mjs';
-const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus=false;
+const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus=false;let pendingStorageKey;
 const message=s=>$('message').textContent=s;
 document.querySelector('h2').append(document.createTextNode(' · v'+chrome.runtime.getManifest().version));
-async function existing(){const saved=await chrome.storage.local.get('records');const rows=saved?.records??[];if(!Array.isArray(rows))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');return rows;}
+async function currentStorageKey(){const saved=await chrome.storage.local.get('syncConnection');return localRecordsKey(saved?.syncConnection);}
+async function existing(storageKey){const saved=await chrome.storage.local.get(storageKey);const rows=saved?.[storageKey]??[];if(!Array.isArray(rows))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');return rows;}
 $('scan').onclick=async()=>{try{$('confirm').disabled=true;pending=[];$('preview').replaceChildren();$('scan').disabled=true;message('지원 기록 수집 중입니다. 완료될 때까지 팝업을 열어두세요.');const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!Number.isInteger(tab?.id))throw Error('현재 탭을 찾지 못했습니다. 지원내역 목록을 열고 다시 눌러주세요.');if(/^https:\/\/(www\.)?wanted\.co\.kr\/status\/applications\/applied(?:[/?]|$)/.test(tab.url||'')){await $('navigate').onclick();return;}const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractVisibleApplications,args:[true]});if(result?.error)throw Error(result.error.message||String(result.error));const payload=result?.result;if(payload?.error)throw Error(payload.error);if(!payload||!Array.isArray(payload.records))throw Error('페이지에서 수집 결과를 받지 못했습니다. 확장 버전을 확인하고 지원내역 목록을 새로고침한 뒤 다시 눌러주세요.');await showPayload(payload);}catch(e){message(e.message||String(e));}finally{$('scan').disabled=false;await refreshNavigation();}};
 let saving=false;
 $('confirm').onclick=async()=>{
@@ -13,22 +15,22 @@ $('confirm').onclick=async()=>{
  saving=true;$('confirm').disabled=true;$('scan').disabled=true;$('navigate').disabled=true;
  try{
   message('선택한 기록을 저장하고 동기화 중입니다…');
-  const response=await navigationMessage({type:'saveApproved',records,preserveStatus:pendingPreserveStatus});
+  const response=await navigationMessage({type:'saveApproved',records,preserveStatus:pendingPreserveStatus,storageKey:pendingStorageKey});
   if(response.error&&!response.saved)throw Error(response.error);
   if(!response.saved&&!response.localOnly)throw Error('저장 완료 응답을 받지 못했습니다. 저장 기록과 전송 대기 상태를 확인한 뒤 다시 시도해주세요.');
-  pending=[];message(response.queued?'로컬 저장 완료 · 웹사이트 미반영 · 전송 대기 중: '+response.error:response.localOnly?'확장에만 저장되었습니다. 웹사이트에 반영하려면 계정 연결 관리 → 웹앱 계정 연결 설정 열기에서 연결한 뒤 저장 기록 동기화를 눌러주세요.':'로컬 저장 및 계정 DB 동기화 완료');
+  pending=[];message(response.queued?'로컬 저장 완료 · 웹사이트 미반영 · 전송 대기 중: '+response.error:response.localOnly?'확장에만 저장되었습니다. 웹사이트에 반영하려면 JSON을 내보낸 뒤 원하는 계정에서 가져오세요.':'로컬 저장 및 계정 DB 동기화 완료');
   if(response.localOnly){$('connectionPanel').hidden=false;$('manageConnection').setAttribute('aria-expanded','true');}
   for(const check of document.querySelectorAll('#preview input'))check.disabled=true;
   await refreshSync();
  }catch(e){message('저장/동기화 확인 필요: '+e.message);$('confirm').disabled=false;}
  finally{saving=false;$('scan').disabled=false;await refreshNavigation();}
 };
-$('export').onclick=async()=>{try{const records=await existing();const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
+$('export').onclick=async()=>{try{const records=await existing(await currentStorageKey());const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
 $('clear').onclick=()=>{$('clearDialog').showModal();$('cancelClear').focus();};
 $('cancelClear').onclick=()=>$('clearDialog').close();
-$('confirmClear').onclick=async()=>{try{await chrome.storage.local.remove('records');pending=[];$('preview').replaceChildren();$('confirm').disabled=true;$('clearDialog').close();message('삭제했습니다. 웹앱 기록은 별도로 관리됩니다.');}catch(error){message(error.message||String(error));}};
+$('confirmClear').onclick=async()=>{try{await chrome.storage.local.remove(await currentStorageKey());pending=[];$('preview').replaceChildren();$('confirm').disabled=true;$('clearDialog').close();message('삭제했습니다. 웹앱 기록은 별도로 관리됩니다.');}catch(error){message(error.message||String(error));}};
 
-async function showPayload(payload){pendingPreserveStatus=payload.statusUnavailable===true;const saved=await existing();const statuses=new Map(saved.map(row=>[key(row),row.status]));const incoming=payload.statusUnavailable?payload.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):payload.records;pending=preview(saved,incoming);for(const c of pending){const label=document.createElement('label');label.className='item';const check=document.createElement('input');check.type='checkbox';check.disabled=!['new','changed'].includes(c.kind);check.checked=!check.disabled;check.dataset.id=c.id;label.append(check,document.createTextNode(`${c.kind}: ${c.row.company} · ${c.row.position} / ${c.old?.status||''}${c.kind==='changed'?' → ':''}${c.row.status}`));$('preview').append(label);}message(`${pending.length}개 · ${(payload.limit||'화면에 보이는 항목만 표시합니다.')}`);$('confirm').disabled=!pending.some(c=>['new','changed'].includes(c.kind));}
+async function showPayload(payload){pendingPreserveStatus=payload.statusUnavailable===true;pendingStorageKey=await currentStorageKey();const saved=await existing(pendingStorageKey);const statuses=new Map(saved.map(row=>[key(row),row.status]));const incoming=payload.statusUnavailable?payload.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):payload.records;pending=preview(saved,incoming);for(const c of pending){const label=document.createElement('label');label.className='item';const check=document.createElement('input');check.type='checkbox';check.disabled=!['new','changed'].includes(c.kind);check.checked=!check.disabled;check.dataset.id=c.id;label.append(check,document.createTextNode(`${c.kind}: ${c.row.company} · ${c.row.position} / ${c.old?.status||''}${c.kind==='changed'?' → ':''}${c.row.status}`));$('preview').append(label);}message(`${pending.length}개 · ${(payload.limit||'화면에 보이는 항목만 표시합니다.')}`);$('confirm').disabled=!pending.some(c=>['new','changed'].includes(c.kind));}
 
 let renderedJob='';
 async function refreshNavigation(){
