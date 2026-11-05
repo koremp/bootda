@@ -1,3 +1,4 @@
+import {localRecordsKey} from './local-records.mjs';
 import {preview, merge, key} from './core.mjs';
 import {jobplanetCompanyUrl,readJobplanetPage,readJobplanetSearchSelection,readJobplanetReviewCount,jobplanetQueries} from './jobplanet-lookup.js';
 
@@ -178,7 +179,11 @@ async function uploadCollectedApplications(job){
   if(result.userId!==job.webapp.userId)throw Error('업로드 계정을 확인하지 못했습니다.');
   await save({...job,status:'done',uploaded:true,updatedAt:Date.now()});
   try{await chrome.tabs.remove(job.tabId);}catch{}
- }catch(error){await save({...job,status:'error',uploaded:false,error:'자동 업로드 실패: '+(error.message||String(error)),updatedAt:Date.now()});}
+ }catch(error){
+  const uploadFailures=(job.uploadFailures||0)+1;
+  const retry=error.retryable===true&&uploadFailures<3;
+  await save({...job,uploadFailures,status:retry?'uploading':'error',uploaded:false,error:retry?undefined:'자동 업로드 실패: '+(error.message||String(error)),updatedAt:Date.now()});
+ }
 }
 let syncQueue=Promise.resolve();
 function syncSerial(work){const next=syncQueue.then(work);syncQueue=next.catch(()=>{});return next;}
@@ -207,10 +212,13 @@ async function appRequest(connection,path,body){
    if(!response.ok)return {error:data.error||'웹앱 요청 실패',status:response.status};
    if(body)window.dispatchEvent(new Event('boot-da-synced'));
    return data;
-  }catch(error){return {error:'웹앱 연결 실패: '+(error.message||String(error))};}finally{clearTimeout(timer);}
+  }catch(error){return {error:'웹앱 연결 실패: '+(error.message||String(error)),status:0};}finally{clearTimeout(timer);}
  },args:[path,body||null]});
  if(!result?.result)throw Error('웹앱 응답이 없습니다. 확장과 웹앱을 새로고침하세요.');
- if(result.result.error)throw Error(result.result.error);
+ if(result.result.error){
+  const {status}=result.result;
+  throw Object.assign(Error(result.result.error),{retryable:status===0||status===429||status>=500});
+ }
  return result.result;
 }
 let loginRunning=false;
@@ -259,14 +267,17 @@ async function processOutbox(){
 }
 async function handleSyncMessage(message){
  if(message.type==='saveApproved'){
-  const {records:saved=[],syncConnection:connection,syncOutbox:outbox=[]}=await chrome.storage.local.get(['records','syncConnection','syncOutbox']);
+  const {syncConnection:connection,syncOutbox:outbox=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox']);
+   const storageKey=localRecordsKey(connection);
+   if(message.storageKey!==undefined && message.storageKey!==storageKey)throw Error('연결 계정이 변경되었습니다. 다시 수집해주세요.');
+   const {[storageKey]:saved=[]}=await chrome.storage.local.get(storageKey);
   if(!Array.isArray(saved))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');
   if(!Array.isArray(message.records)||!message.records.length||message.records.length>5000)throw Error('저장할 기록은 1~5,000건이어야 합니다.');
   const statuses=new Map(saved.map(row=>[key(row),row.status]));
   const incoming=message.preserveStatus?message.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):message.records;
   const changes=preview(saved,incoming);
   const records=changes.filter(c=>c.kind!=='duplicate').map(c=>c.row);
-  const updates={records:merge(saved,changes)};
+  const updates={[storageKey]:merge(saved,changes)};
   if(connection){
    if(!syncOrigins.includes(connection.origin)||!connection.userId)throw Error('연결 계정을 다시 확인해주세요.');
    if(!Array.isArray(outbox)||outbox.length>=100)throw Error('전송 대기 목록을 확인하고 재시도하세요.');
@@ -314,11 +325,12 @@ async function handleSyncMessage(message){
   await processOutbox();return {ok:true,migrated};
  }
  if(message.type==='retrySync')return processOutbox();
- const {syncConnection:connection,syncOutbox:outbox=[],records:saved=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox','records']);
+ const {syncConnection:connection,syncOutbox:outbox=[]}=await chrome.storage.local.get(['syncConnection','syncOutbox']);
  if(message.expectedOrigin&&connection?.origin!==message.expectedOrigin)throw Error('연결 주소가 변경되었습니다. 다시 확인해주세요.');
  if(message.expectedUserId&&connection?.userId!==message.expectedUserId)throw Error('연결 계정이 변경되었습니다. 다시 확인해주세요.');
  if(!connection)throw Error('로컬 저장됨. 자동 동기화를 사용하려면 웹앱 계정을 먼저 연결하세요.');
- const records=message.type==='syncSaved'?saved:message.records;
+ const storageKey=localRecordsKey(connection);
+ const records=message.type==='syncSaved'?(await chrome.storage.local.get(storageKey))[storageKey]:message.records;
  if(!Array.isArray(records)||!records.length||records.length>5000)throw Error('동기화할 기록은 1~5,000건이어야 합니다.');
  if(!Array.isArray(outbox)||outbox.length>=100)throw Error('전송 대기 목록을 확인하고 재시도하세요.');
  if(new TextEncoder().encode(JSON.stringify(records)).byteLength>1800000)throw Error('전송 데이터가 너무 큽니다. JSON으로 나눠 가져오세요.');

@@ -1,3 +1,4 @@
+import {localRecordsKey} from '../extension/local-records.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -7,7 +8,7 @@ const popupCode=readFileSync(new URL('../extension/popup.js',import.meta.url),'u
 const extractCode=readFileSync(new URL('../extension/extract.js',import.meta.url),'utf8');
 function setup(results,{storage={},tabs=[{id:1}]}={}){
  const w=new JSDOM(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8'),{url:'https://extension.test',runScripts:'outside-only'}).window;
- w.preview=preview;w.merge=merge;w.key=key;w.eval(extractCode);let writes=0;
+ w.localRecordsKey=localRecordsKey;w.preview=preview;w.merge=merge;w.key=key;w.eval(extractCode);let writes=0;
  w.chrome={runtime:{getManifest:()=>({version:'1.1.1'})},tabs:{query:async()=>tabs},scripting:{executeScript:async params=>typeof results==='function'?results(params):results},storage:{local:{get:async()=>storage,set:async()=>{writes++;}}}};
  w.eval(popupCode);return {w,writes:()=>writes};
 }
@@ -87,7 +88,7 @@ test('local-only approval exposes account setup and explains how to upload saved
  w.chrome.runtime.sendMessage=async request=>request.type==='navigationPing'?{ok:true,version:'1.8.3'}:{ok:true,localOnly:true};
  await w.document.getElementById('scan').onclick();
  await w.document.getElementById('confirm').onclick();
- assert.match(w.document.getElementById('message').textContent,/확장에만 저장.*저장 기록 동기화/);
+ assert.match(w.document.getElementById('message').textContent,/확장에만 저장.*JSON을 내보낸 뒤/);
  assert.equal(w.document.getElementById('connectionPanel').hidden,false);
  await w.document.getElementById('openConnection').onclick();assert.equal(opened,1);w.close();
 });

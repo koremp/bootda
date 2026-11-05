@@ -145,7 +145,7 @@ test("extension has a dedicated account connection page with guarded approval", 
   page,
 }) => {
   await page.addInitScript(() => {
-    let state: any = { records: [], syncOutbox: [] };
+    let state: any = { records: [{ company: "Legacy record" }], syncOutbox: [] };
     (window as any).chrome = {
       storage: {
         local: { get: async () => state },
@@ -184,7 +184,7 @@ test("extension has a dedicated account connection page with guarded approval", 
   await page.route("**/extension/*", async (route) => {
     const filename = new URL(route.request().url()).pathname.split("/").at(-1)!;
     if (
-      !["connection.html", "connection.js", "connection.css"].includes(filename)
+      !["connection.html", "connection.js", "connection.css", "local-records.mjs"].includes(filename)
     )
       return route.abort();
     const body = await readFile(
@@ -192,7 +192,7 @@ test("extension has a dedicated account connection page with guarded approval", 
     );
     return route.fulfill({
       body,
-      contentType: filename.endsWith(".js")
+      contentType: /\.m?js$/.test(filename)
         ? "application/javascript"
         : filename.endsWith(".css")
           ? "text/css"
@@ -210,6 +210,7 @@ test("extension has a dedicated account connection page with guarded approval", 
   await expect(page.locator("#detected")).toContainText("e2e@example.test");
   await page.getByRole("button", { name: "확인한 계정 연결" }).click();
   await expect(page.locator("#connection")).toContainText("e2e@example.test");
+  await expect(page.getByRole("button", { name: "기존 로컬 기록 동기화" })).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "로그인 계정 확인" }),
   ).toBeEnabled();
