@@ -12,6 +12,13 @@ test('cloud input rejects impossible dates, malformed history and stale mutation
  assert.throws(()=>parseBatch({mode:'mutate',records:[{op:'delete',key:'a'.repeat(64),revision:0}]}));
  assert.throws(()=>parseBatch({mode:'import',records:Array(5001).fill(row)}));
 });
+test('editing an existing record does not validate its database-managed history',()=>{
+ const previousKey=packRecord(row).key;
+ const data={...row,notes:'new note',history:Array(1001).fill({from:'a',to:'b',at:'2026-11-02'})};
+ const [action]=parseBatch({mode:'mutate',records:[{op:'put',previousKey,revision:1002,data}]});
+ assert.equal(action.data.notes,'new note');
+ assert.throws(()=>parseBatch({mode:'import',records:[data]}),/변경 이력/);
+});
 test('API write guard blocks cross-origin requests and oversized streaming bodies',async()=>{
  const request=(origin,headers={})=>new Request('http://127.0.0.1:3000/api/applications',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Boot-Da':'1',...headers},body:'{}'});
  assert.equal(validWriteOrigin(new Request('http://localhost:3000/api/applications',{headers:{host:'127.0.0.1:3000',origin:'http://127.0.0.1:3000','Content-Type':'application/json','X-Boot-Da':'1'}})),true);

@@ -39,7 +39,9 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/database-auth.sql \
             -f supabase/schema.sql -f supabase/account-deletion.sql \
-            -f supabase/verify.sql -f supabase/verify-account-deletion.sql
+            -f supabase/migrations/20261105083032_delete_all_applications.sql \
+            -f supabase/verify.sql -f supabase/verify-account-deletion.sql \
+            -f supabase/verify-delete-all.sql
 
   validate:
     runs-on: ubuntu-latest
