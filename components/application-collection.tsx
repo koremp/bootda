@@ -33,7 +33,7 @@ export function collectionRequest(
       () =>
         finish(
           undefined,
-          "확장 응답이 없습니다. 붙다 확장 v1.11.25 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
+          "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
         ),
       input.type === "startApplicationCollection" ? 30000 : 15000,
     );
@@ -186,10 +186,11 @@ export function ApplicationCollection({
     try {
       setMessage("확장 프로그램 연결을 확인하고 있습니다…");
       const capability = await request({ type: "applicationCollectionPing" });
-      if (!capability.ok || !capability.autoUpload || !capability.incremental)
+      if (!capability.ok || !capability.autoUpload)
         throw Error(
-          "중복을 건너뛰며 수집하려면 붙다 확장 1.11.25 이상으로 업데이트하고 새로고침해주세요.",
+          "자동 수집·업로드를 사용하려면 붙다 확장 1.11.10 이상으로 업데이트하고 새로고침해주세요.",
         );
+      const incremental = capability.incremental === true;
       for (const [platform, label] of selected) {
         if (active.signal.aborted || stopped.current) break;
         const requestId = crypto.randomUUID();
@@ -215,7 +216,7 @@ export function ApplicationCollection({
             type: "startApplicationCollection",
             platform,
             autoUpload: true,
-            incremental: true,
+            ...(incremental ? { incremental: true } : {}),
             requestId,
           });
           if (!result.ok || result.error)
@@ -268,7 +269,7 @@ export function ApplicationCollection({
                 : "새로 가져올 이력 없음";
               updatePlatform(
                 platform,
-                `${summary} · 중복 ${result.overlapCount ?? 0}건 제외`,
+                incremental ? `${summary} · 중복 ${result.overlapCount ?? 0}건 제외` : summary,
               );
               if (result.count) await callback.current();
               break;
@@ -290,7 +291,7 @@ export function ApplicationCollection({
                 ? `${result.count ?? 0}건 자동 업로드 중`
                 : result.status === "awaitingOverlapDecision"
                   ? `중복 ${result.overlapCount ?? 0}건 · 선택 대기 중`
-                  : `${result.pages ?? 0}페이지 · 새 이력 ${result.count ?? 0}건 · 중복 ${result.overlapCount ?? 0}건 제외${result.detailProgress ? ` · 공고 링크 ${result.detailProgress.index}/${result.detailProgress.total}` : ""}`;
+                  : `${result.pages ?? 0}페이지 · ${incremental ? `새 이력 ${result.count ?? 0}건 · 중복 ${result.overlapCount ?? 0}건 제외` : `${result.count ?? 0}건 수집 중`}${result.detailProgress ? ` · 공고 링크 ${result.detailProgress.index}/${result.detailProgress.total}` : ""}`;
             updatePlatform(platform, progress);
             if (!stopped.current)
               setMessage(

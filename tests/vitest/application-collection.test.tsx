@@ -194,9 +194,25 @@ it("requires the updated extension before opening any collection tabs", async ()
     screen.getByRole("button", { name: "전체 플랫폼 수집·업로드하기" }),
   );
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("1.11.25"),
+    expect(screen.getByRole("alert")).toHaveTextContent("1.11.10"),
   );
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("keeps automatic collection working with extensions without overlap detection", async () => {
+  const send = vi.fn(async (message) => {
+    if (message.type === "applicationCollectionPing")
+      return { ok: true, autoUpload: true };
+    if (message.type === "startApplicationCollection") return { ok: true };
+    return { ok: true, status: "done", uploaded: true, count: 2 };
+  });
+  bridge(send);
+  const onUploaded = vi.fn();
+  render(<ApplicationCollection userId="account" disabled={false} onUploaded={onUploaded} />);
+  fireEvent.click(screen.getByRole("button", { name: "원티드 수집·업로드하기" }));
+  await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+  expect(send.mock.calls.find(([message]) => message.type === "startApplicationCollection")?.[0])
+    .not.toHaveProperty("incremental");
 });
 
 it("does not start the next platform when stopped during startup", async () => {
