@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, FolderHeart, Layers2, ListChecks, MoveRight, Sprout } from "lucide-react";
+import { supabaseConfig } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
 import styles from "./intro.module.css";
 
 export const metadata: Metadata = {
@@ -25,14 +27,23 @@ const examples = [
   { company: "온유컴퍼니", position: "서비스 기획자", source: "잡코리아", status: "최종 합격", letter: "O" },
 ];
 
-export default function IntroPage() {
+export default async function IntroPage() {
+  let signedIn = false;
+  if (supabaseConfig()) {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getClaims();
+    signedIn = !error && Boolean(data?.claims?.sub);
+  }
+  const destination = signedIn ? "/" : "/login";
+  const recordsLabel = "내 지원 기록";
+
   return (
     <div className={styles.intro}>
       <a className={styles.skip} href="#main">본문으로 건너뛰기</a>
       <header className={styles.header}>
         <Link href="/intro" className={styles.brand} aria-label="붙다 소개 홈"><Image src="/logo.svg" alt="" width={34} height={34} />붙다 <span>BootDa</span></Link>
         <nav aria-label="소개 페이지 메뉴"><a href="#why">만든 이유</a><a href="#for-you">이런 분께</a><a href="#how">사용 방법</a></nav>
-        <Link href="/login" className={styles.headerCta}>시작하기 <ArrowUpRight size={15} /></Link>
+        <Link href={destination} className={styles.headerCta}>{signedIn ? recordsLabel : "시작하기"} <ArrowUpRight size={15} /></Link>
       </header>
 
       <main id="main">
@@ -41,7 +52,7 @@ export default function IntroPage() {
             <p className={styles.eyebrow}><span /> YOUR NEXT CHAPTER</p>
             <h1 id="hero-title">지원은 여기저기,<br />가능성은 <em>한곳에.</em></h1>
             <p className={styles.lead}>어디에 지원했는지 찾느라, 다음 기회를 놓치지 않도록.<br className={styles.desktopBreak} /> 취업·이직 지원 현황을 한곳에서 관리하고, 나의 지원 여정을 이어가세요.</p>
-            <div className={styles.actions}><Link href="/login" className={styles.primary}>나의 지원 기록 모으기 <ArrowRight size={18} /></Link><a href="#why" className={styles.textLink}>붙다 알아보기 <ArrowDown size={16} /></a></div>
+            <div className={styles.actions}><Link href={destination} className={styles.primary}>{signedIn ? recordsLabel : "나의 지원 기록 모으기"} <ArrowRight size={18} /></Link><a href="#why" className={styles.textLink}>붙다 알아보기 <ArrowDown size={16} /></a></div>
             <p className={styles.heroNote}><Check size={14} /> 지원 내역부터 면접 메모까지, 나만의 커리어 기록장</p>
           </div>
           <div className={styles.visual}>
@@ -76,7 +87,7 @@ export default function IntroPage() {
         </section>
 
         <section id="how" className={`${styles.section} ${styles.how}`}>
-          <div><p className={styles.eyebrow}>03 — A LITTLE MORE ORGANIZED</p><h2>모으고, 살펴보고,<br />다음을 준비해요.</h2><p className={styles.howLead}>복잡한 관리 대신, 단순한 세 단계.<br />지금까지의 지원이 다음을 위한 기록이 됩니다.</p><Link href="/login" className={styles.textLink}>내 기록 시작하기 <ArrowRight size={17} /></Link></div>
+          <div><p className={styles.eyebrow}>03 — A LITTLE MORE ORGANIZED</p><h2>모으고, 살펴보고,<br />다음을 준비해요.</h2><p className={styles.howLead}>복잡한 관리 대신, 단순한 세 단계.<br />지금까지의 지원이 다음을 위한 기록이 됩니다.</p><Link href={destination} className={styles.textLink}>{signedIn ? recordsLabel : "내 기록 시작하기"} <ArrowRight size={17} /></Link></div>
           <ol className={styles.steps}>{[
             ["흩어진 기록을 가져오세요", "Chrome 확장에서 지원 내역을 수집하고, 미리보기에서 저장할 항목을 승인하세요. 직접 입력하거나 CSV·JSON 파일로 가져올 수도 있어요."],
             ["내가 보기 편한 방식으로 정리하세요", "목록에서 검색하고, 회사별로 모아보고, 칸반 보드에서 지원 상태를 관리하세요. 회사에 대한 메모도 함께 남길 수 있어요."],
@@ -84,9 +95,9 @@ export default function IntroPage() {
           ].map(([title, text], i) => <li key={title}><span className={styles.stepNumber}>0{i + 1}</span><div><h3>{title}</h3><p>{text}</p>{i === 0 && <a href="https://github.com/koremp/bootda/releases" className={styles.extensionLink} target="_blank" rel="noreferrer">Chrome 확장 다운로드 · 설치 안내 <ArrowUpRight size={13} /><span className="sr-only"> (새 탭)</span></a>}</div></li>)}</ol>
         </section>
 
-        <section className={styles.closing}><p className={styles.eyebrow}>ONE STEP CLOSER</p><h2>당신의 다음 챕터,<br />붙다와 차곡차곡.</h2><p>어제의 지원이 오늘의 준비로, 그리고 다음 기회로 이어지도록.</p><Link href="/login" className={styles.primary}>붙다 시작하기 <ArrowRight size={18} /></Link><span className={styles.closingMark} aria-hidden="true">✳</span></section>
+        <section className={styles.closing}><p className={styles.eyebrow}>ONE STEP CLOSER</p><h2>당신의 다음 챕터,<br />붙다와 차곡차곡.</h2><p>어제의 지원이 오늘의 준비로, 그리고 다음 기회로 이어지도록.</p><Link href={destination} className={styles.primary}>{signedIn ? recordsLabel : "붙다 시작하기"} <ArrowRight size={18} /></Link><span className={styles.closingMark} aria-hidden="true">✳</span></section>
       </main>
-      <footer className={styles.footer}><div><strong>붙다 <span>BootDa</span></strong><p>지원부터 합격까지, 나의 커리어를 차곡차곡.</p></div><nav aria-label="서비스 링크"><Link href="/login">로그인</Link><Link href="/terms">이용약관</Link><Link href="/privacy">개인정보 처리방침</Link><a href="https://github.com/koremp/bootda" target="_blank" rel="noreferrer">GitHub <span className="sr-only">(새 탭)</span><ArrowUpRight size={12} /></a></nav></footer>
+      <footer className={styles.footer}><div><strong>붙다 <span>BootDa</span></strong><p>지원부터 합격까지, 나의 커리어를 차곡차곡.</p></div><nav aria-label="서비스 링크"><Link href={destination}>{signedIn ? recordsLabel : "로그인"}</Link><Link href="/terms">이용약관</Link><Link href="/privacy">개인정보 처리방침</Link><a href="https://github.com/koremp/bootda" target="_blank" rel="noreferrer">GitHub <span className="sr-only">(새 탭)</span><ArrowUpRight size={12} /></a></nav></footer>
     </div>
   );
 }

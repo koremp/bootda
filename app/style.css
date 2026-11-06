@@ -23,6 +23,9 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
   --font-sans:
     var(--font-pretendard), Pretendard, -apple-system, BlinkMacSystemFont,
     system-ui, sans-serif;
@@ -40,7 +43,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-base text-foreground antialiased;
     min-width: 320px;
     letter-spacing: -0.025em;
   }
