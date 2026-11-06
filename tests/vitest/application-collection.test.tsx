@@ -39,11 +39,56 @@ function bridge(sendMessage: (message: any) => Promise<unknown>) {
   });
 }
 
+it.each(["중복 건너뛰고 계속", "수집 중지"])(
+  "waits at an overlap and handles %s",
+  async (choice) => {
+    let status = "awaitingOverlapDecision";
+    const stopReason = "기존 지원이력과 겹쳐 수집을 중지했습니다.";
+    bridge(async (message) => {
+      if (message.type === "applicationCollectionPing")
+        return { ok: true, autoUpload: true, incremental: true };
+      if (message.type === "startApplicationCollection") return { ok: true };
+      if (message.type === "continueApplicationCollection") status = "done";
+      if (message.type === "stopApplicationCollection") status = "stopped";
+      return {
+        ok: true,
+        status,
+        count: status === "done" ? 2 : 0,
+        uploaded: status === "done",
+        overlapCount: status === "done" ? 4 : 1,
+        stopReason: status === "stopped" ? stopReason : undefined,
+      };
+    });
+    const onUploaded = vi.fn();
+    render(
+      <ApplicationCollection
+        userId="account"
+        disabled={false}
+        onUploaded={onUploaded}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "원티드 수집·업로드하기" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("1건");
+    expect(onUploaded).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: choice }));
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          choice === "수집 중지" ? stopReason : "기존 이력 4건",
+        ),
+      { timeout: 3000 },
+    );
+    expect(onUploaded).toHaveBeenCalledTimes(choice === "수집 중지" ? 0 : 1);
+  },
+);
+
 it("automatically uploads all platforms and refreshes the ledger after each success", async () => {
   const starts: string[] = [];
   bridge(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection") {
       starts.push(message.platform);
       expect(message.autoUpload).toBe(true);
@@ -74,7 +119,7 @@ it("shows uploading in the page and only reports success after server acknowledg
   let statusCalls = 0;
   bridge(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection") return { ok: true };
     return ++statusCalls === 1
       ? { ok: true, status: "uploading", count: 4 }
@@ -107,7 +152,7 @@ it("continues after a platform upload fails and leaves the failure visible", asy
   let platform = "";
   bridge(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection") {
       platform = message.platform;
       return { ok: true };
@@ -149,7 +194,7 @@ it("requires the updated extension before opening any collection tabs", async ()
     screen.getByRole("button", { name: "전체 플랫폼 수집·업로드하기" }),
   );
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("1.11.10"),
+    expect(screen.getByRole("alert")).toHaveTextContent("1.11.25"),
   );
   expect(send).toHaveBeenCalledTimes(1);
 });
@@ -158,7 +203,7 @@ it("does not start the next platform when stopped during startup", async () => {
   let acknowledge: (value: unknown) => void = () => {};
   const send = vi.fn(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection")
       return new Promise((resolve) => {
         acknowledge = resolve;
@@ -220,7 +265,7 @@ it("shows deduplicated companies, exact page progress and a stale progress warni
   let polls = 0;
   bridge(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection") return { ok: true };
     return ++polls === 1
       ? {
@@ -271,7 +316,7 @@ it("shows the Wanted planned total and collection progress separately from page 
   let polls = 0;
   bridge(async (message) => {
     if (message.type === "applicationCollectionPing")
-      return { ok: true, autoUpload: true };
+      return { ok: true, autoUpload: true, incremental: true };
     if (message.type === "startApplicationCollection") return { ok: true };
     return ++polls === 1
       ? {

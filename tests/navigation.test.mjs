@@ -1,4 +1,4 @@
-import {preview,merge,key} from '../extension/core.mjs';
+import {preview,merge,key,clean} from '../extension/core.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,7 +9,7 @@ function setup(jobkorea=false,wanted=false){
  const next=wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=2&offset=10&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05&Page=2':'https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  chrome.runtime.onInstalled={addListener:f=>listeners.installed=f};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,structuredClone,chrome,URL,Date,Map,Error});
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error});
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
@@ -118,17 +118,18 @@ test('web app collection validates platform and account before opening a tab',as
  const t=setup();
  const sender={id:'test',tab:{id:9,url:'http://localhost:3000/'}};
  const send=message=>new Promise(resolve=>t.listeners.message(message,sender,resolve));
- let created=0;const removedTabs=[];
+ const created=[],removedTabs=[];
  t.chrome.tabs.remove=async id=>removedTabs.push(id);
  t.chrome.tabs.query=async()=>[sender.tab];
- t.chrome.tabs.create=async()=>{created++;return {id:1};};
+ t.chrome.tabs.create=async options=>{created.push(options);return {id:1};};
  t.chrome.scripting.executeScript=async()=>[{result:{userId:'account'}}];
  assert.match((await send({type:'startApplicationCollection',platform:'evil',userId:'account'})).error,/플랫폼/);
  assert.match((await send({type:'startApplicationCollection',platform:'wanted',autoUpload:true,userId:'other'})).error,/계정/);
- assert.equal(created,0);
+ assert.equal(created.length,0);
  assert.equal((await send({type:'startApplicationCollection',platform:'wanted',autoUpload:true,userId:'account',requestId:'11111111-1111-4111-8111-111111111111'})).ok,true);
- assert.equal(created,1);
- assert.match(t.moves[0],/^https:\/\/www.wanted.co.kr\/status\/applications\/applied/);
+ assert.equal(created.length,1);
+ assert.match(created[0].url,/^https:\/\/www.wanted.co.kr\/status\/applications\/applied/);
+ assert.deepEqual(t.moves,[]);
  assert.equal(t.state.navigationJob.webapp.requestId,'11111111-1111-4111-8111-111111111111');
  assert.match((await send({type:'applicationCollectionStatus',userId:'other',requestId:'11111111-1111-4111-8111-111111111111'})).error,/계정/);
  assert.match((await send({type:'applicationCollectionStatus',userId:'account',requestId:'old'})).error,/계정/);
@@ -175,6 +176,7 @@ test('web app collection uses an inactive tab and acknowledges upload before clo
  assert.equal((await send({type:'applicationCollectionPing'})).autoUpload,true);
  assert.equal((await send({type:'startApplicationCollection',platform:'saramin',autoUpload:true,userId:'account',requestId:'11111111-1111-4111-8111-111111111111'})).ok,true);
  assert.equal(created[0].active,false);
+ assert.equal(new URL(created[0].url).searchParams.get('order_type'),'apply_reg');
  t.listeners.updated(1,{status:'complete'});await settle();
  assert.equal(t.state.navigationJob.status,'uploading');assert.equal(removed.length,0);
  assert.equal(uploads[0].expectedUserId,'account');assert.equal(uploads[0].fromExtension,true);
@@ -225,4 +227,60 @@ test('older web apps can still review collected records before saving',async()=>
  assert.equal(result.status,'done');
  assert.equal(result.records.length,1);
  assert.equal(uploads.length,0);
+});
+
+test('incremental collection waits at the first overlap and only opens new Wanted postings',async()=>{
+ for(const decision of ['continueApplicationCollection','stopApplicationCollection']){
+  const t=setup(false,true),details=[],uploads=[],removed=[],activated=[];
+  const sender={id:'test',tab:{id:9,url:'http://localhost:3000/'}};
+  const send=(type,input={})=>new Promise(resolve=>t.listeners.message({
+   type,userId:'account',requestId:'11111111-1111-4111-8111-111111111111',...input,
+  },sender,resolve));
+  const saved={source:'wanted',applicationId:'saved',appliedAt:'2026-11-04'};
+  const newRow={source:'wanted',applicationId:'11',company:'회사',appliedAt:'2026-11-06'};
+  const secondRow={...newRow,applicationId:'22',appliedAt:'2026-11-05'};
+  t.chrome.tabs.query=async()=>[sender.tab];
+  t.chrome.tabs.create=async({url})=>{
+   await t.chrome.tabs.update(1,{url});
+   return {id:1,status:'loading'};
+  };
+  t.chrome.tabs.remove=async id=>removed.push(id);
+  const update=t.chrome.tabs.update;
+  t.chrome.tabs.update=async(id,options)=>options.active?activated.push(id):update(id,options);
+  t.chrome.scripting.executeScript=async request=>{
+   if(request.files)return [];
+   const [id,body]=request.args??[];
+   if(id==='/api/applications'){
+    if(body)uploads.push(body);
+    return [{result:{userId:'account',records:[saved,{source:'saramin',applicationId:'11'}]}}];
+   }
+   if(id){
+    details.push(id);
+    return [{result:{applicationId:id,url:'https://www.wanted.co.kr/wd/'+id}}];
+   }
+   return [{result:{payload:{source:'wanted',records:[saved,secondRow,newRow]},links:[]}}];
+  };
+  assert.equal((await send('startApplicationCollection',{platform:'wanted',autoUpload:true,incremental:true})).ok,true);
+  t.listeners.updated(1,{status:'complete'});await settle();
+  const paused=await send('applicationCollectionStatus');
+  assert.equal(paused.status,'awaitingOverlapDecision');
+  assert.equal(paused.overlapCount,1);
+  assert.deepEqual(details,[]);
+  assert.deepEqual(uploads,[]);
+  assert.equal((await send(decision)).ok,true);await settle();
+  const result=await send('applicationCollectionStatus');
+  assert.equal(result.overlapCount,1);
+  assert.deepEqual(removed,[1]);
+  if(decision==='continueApplicationCollection'){
+   assert.equal(result.status,'done');
+   assert.deepEqual(details,['11','22']);
+   assert.deepEqual(Array.from(uploads[0].records,row=>row.applicationId),['11','22']);
+  }else{
+   assert.equal(result.status,'stopped');
+   assert.match(result.stopReason,/기존 지원이력/);
+   assert.deepEqual(activated,[9]);
+   assert.deepEqual(details,[]);
+   assert.deepEqual(uploads,[]);
+  }
+ }
 });
