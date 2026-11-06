@@ -1,5 +1,5 @@
 import {localRecordsKey} from './local-records.mjs';
-import {preview, merge, key} from './core.mjs';
+import {preview, merge, key, clean} from './core.mjs';
 import {jobplanetCompanyUrl,readJobplanetPage,readJobplanetSearchSelection,readJobplanetReviewCount,jobplanetQueries} from './jobplanet-lookup.js';
 
 // Revoke obsolete grants left by earlier installations without touching records.
@@ -12,6 +12,7 @@ async function revokeLegacyHostAccess(){
 revokeLegacyHostAccess().catch(()=>{});
 
 const jobKey='navigationJob';
+const activeCollectionStates=['running','awaitingOverlapDecision','uploading'];
 const collectedCompanyNames=rows=>[...new Set(rows.map(row=>String(row.company||'').normalize('NFKC').trim().toLowerCase()).filter(Boolean))];
 const collectedCompanyCount=rows=>collectedCompanyNames(rows).length;
 const allowed=url=>{try{const u=new URL(url);return u.protocol==='https:'&&((['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)&&/^\/zf_user\/persons\/apply-status-list(?:\/page\/\d+)?\/?$/.test(u.pathname))||(['www.wanted.co.kr','wanted.co.kr'].includes(u.hostname)&&/^\/status\/applications\/applied\/?$/.test(u.pathname))||(['www.jobkorea.co.kr','jobkorea.co.kr'].includes(u.hostname)&&/^\/User\/ApplyMng\/?$/i.test(u.pathname)));}catch{return false;}};
@@ -19,13 +20,25 @@ const pageId=url=>{const u=new URL(url);return u.pathname.match(/\/page\/(\d+)/)
 let queue=Promise.resolve();
 function serial(work){const result=queue.then(work);queue=result.catch(()=>{});return result;}
 async function save(job){await chrome.storage.session.set({[jobKey]:job});}
-async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(['running','uploading'].includes(job?.status))await save({...job,status:'error',error:error.message||String(error),records:[],detailProgress:null});}
+async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(activeCollectionStates.includes(job?.status))await save({...job,status:'error',error:error.message||String(error),records:[],detailProgress:null});}
+async function stopCollection(job){
+ const stopReason=job.status==='awaitingOverlapDecision'?'기존 지원이력과 겹치는 항목을 발견해 사용자가 수집을 중지했습니다. 이 플랫폼에서 이번에 확인한 새 이력은 업로드하지 않았습니다.':undefined;
+ await save({...job,status:'stopped',stopReason,records:[],detailProgress:null,updatedAt:Date.now()});
+ if(job.webapp?.autoUpload){try{await chrome.tabs.remove(job.tabId);}catch{}}
+ if(stopReason&&job.webapp){
+  try{
+   const tab=await chrome.tabs.update(job.webapp.tabId,{active:true});
+   if(Number.isInteger(tab?.windowId))await chrome.windows?.update(tab.windowId,{focused:true});
+  }catch{}
+ }
+ return {ok:true,status:'stopped',stopReason};
+}
 async function collect(tabId){
  const {navigationJob:job}=await chrome.storage.session.get(jobKey);
  if(job?.status!=='running'||job.tabId!==tabId)return;
  const tab=await chrome.tabs.get(tabId);
- if(!allowed(tab.url)||new URL(tab.url).origin!==job.origin)throw Error('지원내역 외 페이지로 이동해 수집을 중단했습니다.');
  if(tab.status!=='complete')return;
+ if(!allowed(tab.url)||new URL(tab.url).origin!==job.origin)throw Error('지원내역 외 페이지로 이동해 수집을 중단했습니다.');
  if(pageId(tab.url)!==pageId(job.expected))throw Error('예상한 페이지와 달라 수집을 중단했습니다.');
  if(job.visited.includes(pageId(tab.url)))return;
  await chrome.scripting.executeScript({target:{tabId},files:['extract.js']});
@@ -41,18 +54,38 @@ async function collect(tabId){
  if(job.visited.length&&currentPage!==pageId(tab.url))throw Error('요청한 페이지와 다른 페이지 목록이 반환되었습니다.');
  if(result?.payload?.skipped)throw Error('불완전한 지원 기록 '+result.payload.skipped+'건을 발견했습니다. 현재 페이지를 확인하세요.');
  const wanted=['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname);
+ let rows=result?.payload?.records;
+ if(!rows?.length&&!(wanted&&job.visited.length&&Array.isArray(rows)))throw Error('지원 기록을 읽지 못했습니다.');
+ if(job.existingIds){
+  rows=[...rows].sort((a,b)=>(b.appliedAt||'').localeCompare(a.appliedAt||''));
+  if(rows[0]?.appliedAt&&job.oldestDate&&rows[0].appliedAt>job.oldestDate)
+   throw Error('지원일 최신순으로 페이지가 이어지지 않아 수집을 중단했습니다. 플랫폼 지원내역의 정렬을 확인해주세요.');
+  const existing=new Set(job.existingIds);
+  const overlap=new Set(job.overlapIds);
+  rows=rows.filter(row=>{
+   const id=clean(row.applicationId);
+   if(!id||!existing.has(id))return true;
+   overlap.add(id);
+   return false;
+  });
+  job.overlapIds=[...overlap];
+  if(overlap.size&&!job.skipOverlap){
+   await save({...job,status:'awaitingOverlapDecision',updatedAt:Date.now()});
+   return;
+  }
+  job.oldestDate=result.payload.records.reduce((oldest,row)=>row.appliedAt&&(!oldest||row.appliedAt<oldest)?row.appliedAt:oldest,job.oldestDate);
+ }
  if(wanted&&result?.payload?.records?.length){
   const fingerprint=JSON.stringify(result.payload.records.map(row=>row.applicationId).sort());
   if((job.fingerprints||[]).includes(fingerprint))throw Error('이전과 같은 원티드 페이지가 반환되어 수집을 중단했습니다.');
   job.fingerprints=[...(job.fingerprints||[]),fingerprint];
  }
- if(!result?.payload?.records?.length&&!(wanted&&job.visited.length&&Array.isArray(result?.payload?.records)))throw Error('지원 기록을 읽지 못했습니다.');
  if(wanted&&result.payload.source==='wanted'){
-  for(let index=0;index<result.payload.records.length;index++){
-   const row=result.payload.records[index];
+  for(let index=0;index<rows.length;index++){
+   const row=rows[index];
    const current=await chrome.storage.session.get(jobKey);
    if(current.navigationJob?.status!=='running')return;
-   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index,total:result.payload.records.length,companies:collectedCompanyCount([...job.records,...result.payload.records]),companyNames:collectedCompanyNames([...job.records,...result.payload.records])}});
+   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
    const [detail]=await chrome.scripting.executeScript({target:{tabId},func:async id=>enrichWantedApplication(id),args:[row.applicationId]});
    const latest=await chrome.storage.session.get(jobKey);
    if(latest.navigationJob?.status!=='running')return;
@@ -61,13 +94,14 @@ async function collect(tabId){
    let posting;try{posting=new URL(detail.result.url);}catch{throw Error('공고 링크 수집 결과가 없습니다.');}
    if(posting.protocol!=='https:'||!['www.wanted.co.kr','wanted.co.kr'].includes(posting.hostname)||posting.port||posting.username||posting.password||!/^\/wd\/\d+\/?$/.test(posting.pathname))throw Error('허용되지 않은 원티드 공고 링크입니다.');
    row.url='https://www.wanted.co.kr'+posting.pathname.replace(/\/$/,'');
-   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index:index+1,total:result.payload.records.length,companies:collectedCompanyCount([...job.records,...result.payload.records]),companyNames:collectedCompanyNames([...job.records,...result.payload.records])}});
+   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index:index+1,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
   }
  }
  const records=new Map(job.records.map(row=>[row.applicationId,row]));
- for(const row of result.payload.records)if(!records.has(row.applicationId))records.set(row.applicationId,row);
+ for(const row of rows)if(!records.has(row.applicationId))records.set(row.applicationId,row);
  const visited=[...job.visited,currentPage],pending=[...job.pending];
  for(const link of result.links||[])if(allowed(link)&&new URL(link).origin===job.origin&&!visited.includes(pageId(link))&&!pending.some(url=>pageId(url)===pageId(link)))pending.push(link);
+ if(job.existingIds)pending.sort((a,b)=>Number(pageId(a))-Number(pageId(b)));
  const next=pending.shift();
  if(next&&visited.length>=100)throw Error('100페이지 제한입니다. 조회 기간을 나눠주세요.');
  const updated={...job,detailProgress:null,records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':job.webapp?.autoUpload?'uploading':'done',updatedAt:Date.now()};
@@ -79,10 +113,10 @@ async function collect(tabId){
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(sender.id!==chrome.runtime.id)return;
- if(message.type==='applicationCollectionPing'){const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,autoUpload:true,version:chrome.runtime.getManifest().version}:{error:'붙다 웹앱에서 시작해주세요.'});return;}
- if(['startApplicationCollection','applicationCollectionStatus','stopApplicationCollection'].includes(message.type)){
+ if(message.type==='applicationCollectionPing'){const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,autoUpload:true,incremental:true,version:chrome.runtime.getManifest().version}:{error:'붙다 웹앱에서 시작해주세요.'});return;}
+ if(['startApplicationCollection','applicationCollectionStatus','stopApplicationCollection','continueApplicationCollection'].includes(message.type)){
   const work=()=>handleApplicationCollection(message,sender);
-  (message.type==='startApplicationCollection'?serial(work):work()).then(respond,error=>respond({error:error.message||String(error)}));return true;
+  (['startApplicationCollection','continueApplicationCollection'].includes(message.type)?serial(work):work()).then(respond,error=>respond({error:error.message||String(error)}));return true;
  }
  if(message.type==='jobplanetBridgePing'){
   const origin=new URL(sender.tab?.url||'about:blank').origin;respond(syncOrigins.includes(origin)?{ok:true,version:chrome.runtime.getManifest().version}:{error:'허용되지 않은 페이지입니다.'});return;
@@ -98,15 +132,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(['startJobplanetLink','jobplanetLinkContext','revealJobplanetSelection','linkJobplanetCompany','confirmJobplanetMissing','cancelJobplanetSelection','selectJobplanetSearchCompany'].includes(message.type)){syncSerial(()=>handleCompanyLink(message,sender)).then(respond,error=>respond({error:error.message||String(error)}));return true;}
  if(message.type==='navigationPing'){respond({ok:true,version:chrome.runtime.getManifest().version});return;}
  if(message.type==='stopNavigation'){
-  chrome.storage.session.get(jobKey).then(async({navigationJob:job})=>{
-   if(job?.status==='running')await save({...job,status:'stopped',records:[],detailProgress:null});
-   respond({ok:true});
-  },error=>respond({error:error.message||String(error)}));return true;
+  chrome.storage.session.get(jobKey).then(({navigationJob:job})=>
+   ['running','awaitingOverlapDecision'].includes(job?.status)?stopCollection(job):{ok:true}
+  ).then(respond,error=>respond({error:error.message||String(error)}));return true;
  }
  if(message.type!=='startNavigation'&&message.type!=='stopNavigation')return;
  serial(async()=>{
    const {navigationJob:old}=await chrome.storage.session.get(jobKey);
-   if(['running','uploading'].includes(old?.status))throw Error('이미 수집 중입니다. 먼저 중지하세요.');
+   if(activeCollectionStates.includes(old?.status))throw Error('이미 수집 중입니다. 먼저 중지하세요.');
    const tab=await chrome.tabs.get(message.tabId);
    if(!allowed(tab.url))throw Error('사람인·잡코리아·원티드 지원 현황에서 실행하세요.');
    if(['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname)){
@@ -131,7 +164,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  return true;
 });
 chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='complete')syncSerial(()=>processOutbox()).catch(()=>{});if(change.status==='complete')serial(()=>collect(tabId)).catch(error=>serial(()=>fail(error)));});
-chrome.tabs.onRemoved.addListener(tabId=>serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='running'&&job.tabId===tabId)await fail(Error('수집 탭이 닫혔습니다.'));}));
+chrome.tabs.onRemoved.addListener(tabId=>serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.webapp?.tabId===tabId&&job.status==='awaitingOverlapDecision'){await save({...job,status:'stopped',records:[],detailProgress:null});try{await chrome.tabs.remove(job.tabId);}catch{}return;}if(['running','awaitingOverlapDecision'].includes(job?.status)&&job.tabId===tabId)await fail(Error('수집 탭이 닫혔습니다.'));}));
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial(()=>processOutbox()).catch(()=>{});if(alarm.name==='navigationWatchdog')serial(async()=>{const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(job?.status==='uploading'&&job.webapp?.autoUpload){await uploadCollectedApplications(job);return;}if(job?.status!=='running'){await chrome.alarms.clear(alarm.name);return;}if(Date.now()-job.updatedAt>90000)throw Error('페이지 이동 시간이 초과되었습니다. 다시 실행하세요.');const tab=await chrome.tabs.get(job.tabId);if(tab.status==='complete')await collect(job.tabId);}).catch(error=>serial(()=>fail(error)));});
 
 // Auth tokens stay in app cookies. New connections use host-permitted requests;
@@ -144,39 +177,49 @@ chrome.runtime.onInstalled?.addListener(async () => {
   try{return Number.isInteger(tab.id)&&syncOrigins.includes(new URL(tab.url).origin);}catch{return false;}
  }).map(tab=>chrome.scripting.executeScript({target:{tabId:tab.id},files:['jobplanet-webapp.js']})));
 });
-const applicationPages={wanted:'https://www.wanted.co.kr/status/applications/applied?page=1&offset=0&limit=10',jobkorea:'https://www.jobkorea.co.kr/User/ApplyMng',saramin:'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};
+const applicationPages={wanted:'https://www.wanted.co.kr/status/applications/applied?page=1&offset=0&limit=10',jobkorea:'https://www.jobkorea.co.kr/User/ApplyMng',saramin:'https://www.saramin.co.kr/zf_user/persons/apply-status-list?order_type=apply_reg'};
 async function handleApplicationCollection(message,sender){
  const origin=new URL(sender.tab?.url||'about:blank').origin;
  if(!syncOrigins.includes(origin)||!Number.isInteger(sender.tab?.id))throw Error('붙다 웹앱에서 시작해주세요.');
  const {navigationJob:job}=await chrome.storage.session.get(jobKey);
  if(message.type==='startApplicationCollection'){
   if(!Object.hasOwn(applicationPages,message.platform))throw Error('지원하지 않는 플랫폼입니다.');
-  if(['running','uploading'].includes(job?.status))throw Error('이미 수집 중입니다. 기존 수집을 완료하거나 확장에서 중지해주세요.');
-  const account=await appRequest({origin},'/api/account');
+  if(activeCollectionStates.includes(job?.status))throw Error('이미 수집 중입니다. 기존 수집을 완료하거나 확장에서 중지해주세요.');
+  const incremental=message.incremental===true;
+  const account=await appRequest({origin,tabId:sender.tab.id},incremental?'/api/applications':'/api/account');
   if(!account.userId||account.userId!==message.userId)throw Error('로그인 계정이 변경되었습니다. 새로고침해주세요.');
   const autoUpload=message.autoUpload===true;
   if(typeof message.requestId!=='string'||!message.requestId||(autoUpload&&!/^[0-9a-f-]{36}$/i.test(message.requestId)))throw Error('웹앱을 새로고침해주세요.');
-  const tab=await chrome.tabs.create({url:'about:blank',active:!autoUpload});
+  const existingIds=incremental?[...new Set(account.records.filter(row=>row.source===message.platform).map(row=>clean(row.applicationId)).filter(Boolean))]:null;
   const url=applicationPages[message.platform];
-  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload}});
+  const tab=await chrome.tabs.create({url,active:!autoUpload});
+  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],existingIds,overlapIds:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload}});
   await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
-  try{await chrome.tabs.update(tab.id,{url});}catch(error){await fail(error);throw error;}
+  if(tab.status==='complete')serial(()=>collect(tab.id)).catch(error=>serial(()=>fail(error)));
   return {ok:true,autoUpload};
  }
  if(!job?.webapp||job.webapp.origin!==origin||job.webapp.tabId!==sender.tab.id||job.webapp.userId!==message.userId||job.webapp.requestId!==message.requestId)throw Error('현재 계정에서 시작한 수집을 찾지 못했습니다. 다시 시작해주세요.');
- if(message.type==='stopApplicationCollection'&&job.status==='running'){
-  await save({...job,status:'stopped',records:[],detailProgress:null});
-  if(job.webapp.autoUpload){try{await chrome.tabs.remove(job.tabId);}catch{}}
-  return {ok:true,status:'stopped'};
+ if(message.type==='continueApplicationCollection'){
+  if(job.status!=='awaitingOverlapDecision')throw Error('중복 확인 대기 중인 수집이 없습니다.');
+  await save({...job,status:'running',skipOverlap:true,updatedAt:Date.now()});
+  await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
+  serial(()=>collect(job.tabId)).catch(error=>serial(()=>fail(error)));
+  return {ok:true,status:'running'};
  }
- return {ok:true,status:job.status,pages:job.visited.length,count:job.records.length,plannedTotal:job.plannedTotal??null,totalApplications:job.totalApplications??null,processed:job.records.length+(job.detailProgress?.index??0),companies:job.detailProgress?.companies??collectedCompanyCount(job.records),companyNames:job.detailProgress?.companyNames??collectedCompanyNames(job.records),updatedAt:job.updatedAt,records:job.status==='done'&&!job.webapp.autoUpload?job.records:undefined,uploaded:job.uploaded===true,detailProgress:job.detailProgress,error:job.error};
+ if(message.type==='stopApplicationCollection'&&['running','awaitingOverlapDecision'].includes(job.status)){
+  return stopCollection(job);
+ }
+ const overlapCount=job.overlapIds?.length??0;
+ return {ok:true,status:job.status,pages:job.visited.length,count:job.records.length,overlapCount,stopReason:job.stopReason,plannedTotal:job.plannedTotal??null,totalApplications:job.totalApplications??null,processed:job.records.length+(job.detailProgress?.index??0)+overlapCount,companies:job.detailProgress?.companies??collectedCompanyCount(job.records),companyNames:job.detailProgress?.companyNames??collectedCompanyNames(job.records),updatedAt:job.updatedAt,records:job.status==='done'&&!job.webapp.autoUpload?job.records:undefined,uploaded:job.uploaded===true,detailProgress:job.detailProgress,error:job.error};
 }
 async function uploadCollectedApplications(job){
  await save({...job,status:'uploading',updatedAt:Date.now()});
  try{
-  if(!job.records.length||job.records.length>5000)throw Error('업로드할 지원이력은 1~5,000건이어야 합니다.');
-  const result=await appRequest({origin:job.webapp.origin},'/api/applications',{mode:'import',records:job.records,expectedUserId:job.webapp.userId,fromExtension:true,preserveStatus:false,batchId:job.webapp.requestId});
-  if(result.userId!==job.webapp.userId)throw Error('업로드 계정을 확인하지 못했습니다.');
+  if((!job.records.length&&!job.overlapIds?.length)||job.records.length>5000)throw Error('업로드할 지원이력은 1~5,000건이어야 합니다.');
+  if(job.records.length){
+   const result=await appRequest({origin:job.webapp.origin,tabId:job.webapp.tabId},'/api/applications',{mode:'import',records:job.records,expectedUserId:job.webapp.userId,fromExtension:true,preserveStatus:false,batchId:job.webapp.requestId});
+   if(result.userId!==job.webapp.userId)throw Error('업로드 계정을 확인하지 못했습니다.');
+  }
   await save({...job,status:'done',uploaded:true,updatedAt:Date.now()});
   try{await chrome.tabs.remove(job.tabId);}catch{}
  }catch(error){
@@ -202,7 +245,7 @@ async function appRequest(connection,path,body){
   }finally{clearTimeout(timer);}
  }
  const tabs=await chrome.tabs.query({url:connection.origin+'/*'});
- const tab=tabs.find(tab=>{try{return new URL(tab.url).origin===connection.origin;}catch{return false;}});
+ const tab=tabs.find(tab=>{try{return (connection.tabId===undefined||tab.id===connection.tabId)&&new URL(tab.url).origin===connection.origin;}catch{return false;}});
  if(!tab)throw Error('연결한 웹앱 탭을 열고 로그인하세요. 저장한 내역은 전송 대기 중입니다.');
  const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(path,body)=>{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);

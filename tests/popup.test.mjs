@@ -42,6 +42,30 @@ test('navigation explains outdated manifest and unavailable worker',async()=>{
  await w.document.getElementById('navigate').onclick();assert.match(w.document.getElementById('message').textContent,/백그라운드 수집기에 연결하지 못했습니다/);assert.match(w.document.getElementById('message').textContent,/기존 확장은 삭제하지/);w.close();
 });
 
+test('popup can stop a collection waiting for an overlap decision',async()=>{
+ const {w}=setup([]);
+ const button=id=>w.document.getElementById(id);
+ let job={status:'awaitingOverlapDecision'};
+ const requests=[];
+ w.chrome.storage.session={get:async()=>({navigationJob:job})};
+ w.chrome.runtime.getManifest=()=>({background:{service_worker:'background.js'}});
+ w.chrome.runtime.sendMessage=async request=>{
+  if(request.type==='navigationPing')return {ok:true};
+  requests.push(request.type);
+  job=request.type==='stopNavigation'?{status:'stopped'}:job;
+  return {ok:true};
+ };
+ await w.eval('refreshNavigation()');
+ assert.equal(button('scan').disabled,true);
+ assert.equal(button('navigate').disabled,true);
+ assert.equal(button('stopNavigation').disabled,false);
+ assert.match(button('navigationStatus').textContent,/기존 지원이력/);
+ await button('stopNavigation').onclick();
+ assert.deepEqual(requests,['stopNavigation']);
+ assert.equal(button('stopNavigation').disabled,true);
+ w.close();
+});
+
 test('approval sends only checked records to the worker and retains queued-save success',async()=>{
  const row={source:'saramin',applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
  const {w,writes}=setup([{result:{records:[row,{...row,applicationId:'2'}]}}]);

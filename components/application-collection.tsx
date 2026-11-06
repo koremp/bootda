@@ -9,6 +9,8 @@ type CollectionResponse = {
   status?: string;
   pages?: number;
   count?: number;
+  overlapCount?: number;
+  stopReason?: string;
   companies?: number;
   plannedTotal?: number | null;
   processed?: number;
@@ -16,6 +18,7 @@ type CollectionResponse = {
   updatedAt?: number;
   uploaded?: boolean;
   autoUpload?: boolean;
+  incremental?: boolean;
   detailProgress?: { page?: string; index: number; total: number };
   error?: string;
 };
@@ -91,6 +94,7 @@ export function ApplicationCollection({
     processed: 0,
     companies: 0,
     count: 0,
+    overlapCount: 0,
     pages: 0,
     index: 0,
     total: 0,
@@ -104,6 +108,7 @@ export function ApplicationCollection({
   });
   const [batch, setBatch] = useState({ completed: 0, total: 0 });
   const [stopping, setStopping] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<CollectionJob | null>(null);
   const [message, setMessage] = useState("");
@@ -131,7 +136,10 @@ export function ApplicationCollection({
     ? Math.max(0, Math.floor((timing.now - timing.startedAt) / 1000))
     : 0;
   const stale =
-    busy && metrics.updatedAt > 0 && timing.now - metrics.updatedAt > 30000;
+    busy &&
+    metrics.phase !== "awaitingOverlapDecision" &&
+    metrics.updatedAt > 0 &&
+    timing.now - metrics.updatedAt > 30000;
   const pagePercent = metrics.total
     ? Math.min(100, Math.floor((metrics.index / metrics.total) * 100))
     : null;
@@ -154,6 +162,7 @@ export function ApplicationCollection({
       processed: 0,
       companies: 0,
       count: 0,
+      overlapCount: 0,
       pages: 0,
       index: 0,
       total: 0,
@@ -162,6 +171,8 @@ export function ApplicationCollection({
     });
     setFailed(false);
     let uploadedCount = 0;
+    let overlapCount = 0;
+    let stopReason = "";
     const companyNames = new Set<string>();
     setPlatformStates(
       Object.fromEntries(selected.map(([platform]) => [platform, "대기 중"])),
@@ -179,6 +190,7 @@ export function ApplicationCollection({
         throw Error(
           "자동 수집·업로드를 사용하려면 붙다 확장 1.11.10 이상으로 업데이트하고 새로고침해주세요.",
         );
+      const incremental = capability.incremental === true;
       for (const [platform, label] of selected) {
         if (active.signal.aborted || stopped.current) break;
         const requestId = crypto.randomUUID();
@@ -188,6 +200,7 @@ export function ApplicationCollection({
           processed: 0,
           companies: companyNames.size,
           count: 0,
+          overlapCount: 0,
           pages: 0,
           index: 0,
           total: 0,
@@ -203,6 +216,7 @@ export function ApplicationCollection({
             type: "startApplicationCollection",
             platform,
             autoUpload: true,
+            ...(incremental ? { incremental: true } : {}),
             requestId,
           });
           if (!result.ok || result.error)
@@ -233,6 +247,7 @@ export function ApplicationCollection({
               processed: result.processed ?? result.count ?? 0,
               companies: companyNames.size || (result.companies ?? 0),
               count: result.count ?? 0,
+              overlapCount: result.overlapCount ?? 0,
               pages: result.pages ?? 0,
               index: result.detailProgress?.index ?? 0,
               total: result.detailProgress?.total ?? 0,
@@ -246,27 +261,42 @@ export function ApplicationCollection({
                   "자동 업로드 완료를 확인하지 못했습니다. 확장을 업데이트해주세요.",
                 );
               uploadedCount += result.count ?? 0;
+              overlapCount += result.overlapCount ?? 0;
               completed.push(label);
               setBatch({ completed: completed.length, total: selected.length });
-              updatePlatform(platform, `업로드 완료 · ${result.count ?? 0}건`);
-              await callback.current();
+              const summary = result.count
+                ? `업로드 완료 · ${result.count}건`
+                : "새로 가져올 이력 없음";
+              updatePlatform(
+                platform,
+                incremental ? `${summary} · 중복 ${result.overlapCount ?? 0}건 제외` : summary,
+              );
+              if (result.count) await callback.current();
               break;
             }
             if (result.status === "stopped") {
               stopped.current = true;
+              stopReason = result.stopReason ?? "";
               updatePlatform(platform, "수집 중지");
               break;
             }
-            if (result.status !== "running" && result.status !== "uploading")
+            if (
+              result.status !== "running" &&
+              result.status !== "uploading" &&
+              result.status !== "awaitingOverlapDecision"
+            )
               throw Error("플랫폼에 로그인한 뒤 다시 시도해주세요.");
             const progress =
               result.status === "uploading"
                 ? `${result.count ?? 0}건 자동 업로드 중`
-                : `${result.pages ?? 0}페이지 · ${result.count ?? 0}건 수집 중${result.detailProgress ? ` · 공고 링크 ${result.detailProgress.index}/${result.detailProgress.total}` : ""}`;
+                : result.status === "awaitingOverlapDecision"
+                  ? `중복 ${result.overlapCount ?? 0}건 · 선택 대기 중`
+                  : `${result.pages ?? 0}페이지 · ${incremental ? `새 이력 ${result.count ?? 0}건 · 중복 ${result.overlapCount ?? 0}건 제외` : `${result.count ?? 0}건 수집 중`}${result.detailProgress ? ` · 공고 링크 ${result.detailProgress.index}/${result.detailProgress.total}` : ""}`;
             updatePlatform(platform, progress);
-            setMessage(
-              `${label} ${progress} (${completed.length + errors.length + 1}/${selected.length}) · 이 페이지에서 진행 상황을 확인할 수 있습니다.`,
-            );
+            if (!stopped.current)
+              setMessage(
+                `${label} ${progress} (${completed.length + errors.length + 1}/${selected.length}) · 이 페이지에서 진행 상황을 확인할 수 있습니다.`,
+              );
             await new Promise<void>((resolve) => {
               const finish = () => {
                 clearTimeout(timer);
@@ -303,9 +333,13 @@ export function ApplicationCollection({
       setMessage(
         [
           stopped.current ? "수집을 중지했습니다." : "수집이 끝났습니다.",
-          completed.length
+          stopReason,
+          uploadedCount
             ? `${completed.join("·")} 지원이력 ${uploadedCount}건 자동 업로드 완료. 지원현황에 반영했습니다.`
-            : "완료된 수집 결과가 없습니다.",
+            : "새로 업로드한 지원이력이 없습니다.",
+          overlapCount
+            ? `완료한 플랫폼에서 기존 이력 ${overlapCount}건을 건너뛰었습니다.`
+            : "",
           errors.length ? `수집 실패 — ${errors.join(" / ")}` : "",
         ]
           .filter(Boolean)
@@ -323,6 +357,36 @@ export function ApplicationCollection({
         setStopping(false);
         setJob(null);
       }
+    }
+  }
+
+  async function continueCollection() {
+    const active = controller.current;
+    if (!job || !active || stopping || resuming) return;
+    setResuming(true);
+    try {
+      const result = await collectionRequest(
+        {
+          type: "continueApplicationCollection",
+          userId,
+          requestId: job.requestId,
+        },
+        active.signal,
+      );
+      if (!result.ok || result.error)
+        throw Error(result.error || "수집을 재개하지 못했습니다.");
+      setMetrics((previous) =>
+        previous.phase === "awaitingOverlapDecision"
+          ? { ...previous, phase: "running", updatedAt: Date.now() }
+          : previous,
+      );
+    } catch (error) {
+      if (!active.signal.aborted) {
+        setFailed(true);
+        setMessage(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      setResuming(false);
     }
   }
 
@@ -401,7 +465,36 @@ export function ApplicationCollection({
               ? "지원이력 수집·업로드 진행 중"
               : "지원이력 수집·업로드 결과"}
           </p>
-          {busy && (
+          {busy && metrics.phase === "awaitingOverlapDecision" && (
+            <div className="mb-4 space-y-3 rounded-lg bg-background p-3">
+              <p role="alert" className="text-sm font-medium">
+                {job?.label}에서 기존 지원이력과 겹치는 항목{" "}
+                {metrics.overlapCount}건을 찾았습니다.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                계속하면 겹치는 이력은 건너뛰고 새 이력만 가져옵니다. 중지하면
+                이 플랫폼에서 이번에 확인한 새 이력은 업로드하지 않습니다.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={stopping || resuming}
+                  onClick={() => void continueCollection()}
+                >
+                  중복 건너뛰고 계속
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={stopping || resuming}
+                  onClick={() => void stopCollection()}
+                >
+                  수집 중지
+                </Button>
+              </div>
+            </div>
+          )}
+          {busy && metrics.phase !== "awaitingOverlapDecision" && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background p-3">
               <span className="text-sm font-medium">
                 {stopping
@@ -411,7 +504,7 @@ export function ApplicationCollection({
               <Button
                 variant="destructive"
                 size="sm"
-                disabled={stopping}
+                disabled={stopping || resuming}
                 onClick={() => void stopCollection()}
               >
                 {stopping ? "중지 요청 중…" : "수집 중지"}
@@ -423,13 +516,17 @@ export function ApplicationCollection({
               {job?.label ?? (busy ? "확장 연결 확인" : "수집 결과")} ·{" "}
               {metrics.phase === "uploading"
                 ? "자동 업로드 중"
-                : metrics.phase === "done"
-                  ? "업로드 완료"
-                  : busy
-                    ? "수집 진행 중"
-                    : failed
-                      ? "확인 필요"
-                      : "작업 종료"}
+                : metrics.phase === "awaitingOverlapDecision"
+                  ? "중복 확인 대기"
+                  : metrics.phase === "done"
+                    ? metrics.count
+                      ? "업로드 완료"
+                      : "새 이력 없음"
+                    : busy
+                      ? "수집 진행 중"
+                      : failed
+                        ? "확인 필요"
+                        : "작업 종료"}
             </p>
             <span className="text-sm tabular-nums">
               경과 {Math.floor(elapsed / 60)}분 {elapsed % 60}초
@@ -438,7 +535,8 @@ export function ApplicationCollection({
           <dl className="mb-4 grid grid-cols-3 gap-3 rounded-lg bg-background p-4">
             {[
               ["총 수집 회사 (중복 제외)", `${metrics.companies}곳`],
-              ["지원이력", `${metrics.count}건`],
+              ["새 지원이력", `${metrics.count}건`],
+              ["기존 이력과 중복", `${metrics.overlapCount}건`],
               ["수집 완료 페이지", `${metrics.pages}페이지`],
             ].map(([label, value]) => (
               <div key={label}>
