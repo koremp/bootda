@@ -36,5 +36,5 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 export const config = {
-  matcher: ["/kanban", "/", "/login", "/auth/:path*", "/api/:path*"],
+  matcher: ["/kanban", "/", "/intro", "/login", "/auth/:path*", "/api/:path*"],
 };

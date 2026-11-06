@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,9 @@ export default function AccountControls({
         <div className="mx-auto flex h-[72px] max-w-[1920px] items-center justify-between gap-3 px-5 md:px-10">
           <Brand />
           <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-            <span className="hidden shrink-0 text-[11px] text-muted-foreground lg:block">
-              작은 기록이 모여, 다음 기회로.
-            </span>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/intro">서비스 소개</Link>
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="min-w-0 gap-2" aria-label="계정 메뉴">
