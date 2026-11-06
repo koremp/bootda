@@ -13,7 +13,7 @@ document.addEventListener("boot-applications-request", async (event) => {
   if (!contextActive()) return;
   let request;
   try { request = JSON.parse(event.detail); } catch { return; }
-  if (typeof request?.id !== "string" || !["applicationCollectionPing", "startApplicationCollection", "applicationCollectionStatus", "stopApplicationCollection"].includes(request.input?.type)) return;
+  if (typeof request?.id !== "string" || !["applicationCollectionPing", "startApplicationCollection", "applicationCollectionStatus", "stopApplicationCollection", "continueApplicationCollection"].includes(request.input?.type)) return;
   let response;
   try { response = await chrome.runtime.sendMessage(request.input); }
   catch (error) { response = { error: connectionError(error) }; }
