@@ -13,12 +13,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default function ContactPage() {
-  const siteKey = process.env.CONTACT_TURNSTILE_SITE_KEY?.trim();
-  const configured = Boolean(
-    process.env.RESEND_API_KEY?.trim() &&
-    process.env.CONTACT_FROM_EMAIL?.trim() &&
-    process.env.CONTACT_TURNSTILE_SECRET_KEY?.trim(),
-  );
+  const configured = Boolean(process.env.CONTACT_GMAIL_APP_PASSWORD?.trim());
   return (
     <>
       <header className="border-b bg-card">
@@ -45,11 +40,12 @@ export default function ContactPage() {
         </div>
         <Card>
           <CardContent>
-            {configured && siteKey ? (
-              <ContactForm siteKey={siteKey} />
+            {configured ? (
+              <ContactForm />
             ) : (
               <p className="text-sm leading-6">
-                지금은 웹에서 문의를 보낼 수 없습니다. 운영팀 이메일은 {SUPPORT_EMAIL}입니다.
+                지금은 웹에서 문의를 보낼 수 없습니다. 운영팀 이메일은{" "}
+                {SUPPORT_EMAIL}입니다.
               </p>
             )}
           </CardContent>
