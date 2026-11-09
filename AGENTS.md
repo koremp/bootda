@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Pull request workflow
+
+Create a topic branch from `origin/main` for each change. Commit and push only to the topic branch, then open a pull request targeting `main`. Leave the pull request open for the repository owner to merge. Never push or force-push to `main`, merge a pull request, enable auto-merge, or deploy directly to production.
+
 ## Extension versioning
 
 Whenever modifying the Chrome extension, increment `extension/manifest.json`'s version for each completed change and record the change in `docs/extension-release-notes.md`. Use a patch increment for fixes unless a larger version increment is warranted.
