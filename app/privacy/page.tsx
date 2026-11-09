@@ -1,5 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-export const metadata = { title: "개인정보 처리방침 · 붙다" };
+
+export const metadata: Metadata = {
+  title: "개인정보 처리방침 · 붙다",
+  description: "붙다 웹앱과 Chrome 확장의 개인정보 수집·이용, 보관 및 삭제에 관한 안내입니다.",
+  alternates: { canonical: "/privacy" },
+  robots: { index: true, follow: true },
+};
+
 export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-sm leading-8">
