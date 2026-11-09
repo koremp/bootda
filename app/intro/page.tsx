@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, FolderHeart, Layers2, ListChecks, MoveRight, Sprout } from "lucide-react";
+import { extensionStoreUrl } from "@/lib/extension-store";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import styles from "./intro.module.css";
@@ -92,7 +93,7 @@ export default async function IntroPage() {
             ["흩어진 기록을 가져오세요", "Chrome 확장에서 지원 내역을 수집하고, 미리보기에서 저장할 항목을 승인하세요. 직접 입력하거나 CSV·JSON 파일로 가져올 수도 있어요."],
             ["내가 보기 편한 방식으로 정리하세요", "목록에서 검색하고, 회사별로 모아보고, 칸반 보드에서 지원 상태를 관리하세요. 회사에 대한 메모도 함께 남길 수 있어요."],
             ["기록을 바탕으로 다음을 준비하세요", "현재 진행 중인 전형을 살피고 다음 지원과 면접을 준비하세요. 필요하면 CSV로 내보내 나의 기록을 보관할 수 있어요."],
-          ].map(([title, text], i) => <li key={title}><span className={styles.stepNumber}>0{i + 1}</span><div><h3>{title}</h3><p>{text}</p>{i === 0 && <a href="https://github.com/koremp/bootda/releases" className={styles.extensionLink} target="_blank" rel="noreferrer">Chrome 확장 다운로드 · 설치 안내 <ArrowUpRight size={13} /><span className="sr-only"> (새 탭)</span></a>}</div></li>)}</ol>
+          ].map(([title, text], i) => <li key={title}><span className={styles.stepNumber}>0{i + 1}</span><div><h3>{title}</h3><p>{text}</p>{i === 0 && <a href={extensionStoreUrl} className={styles.extensionLink} target="_blank" rel="noreferrer">Chrome 확장 설치 <ArrowUpRight size={13} /><span className="sr-only"> (새 탭)</span></a>}</div></li>)}</ol>
         </section>
 
         <section className={styles.closing}><p className={styles.eyebrow}>ONE STEP CLOSER</p><h2>당신의 다음 챕터,<br />붙다와 차곡차곡.</h2><p>어제의 지원이 오늘의 준비로, 그리고 다음 기회로 이어지도록.</p><Link href={destination} className={styles.primary}>{signedIn ? recordsLabel : "붙다 시작하기"} <ArrowRight size={18} /></Link><span className={styles.closingMark} aria-hidden="true">✳</span></section>

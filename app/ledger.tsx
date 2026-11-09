@@ -73,6 +73,7 @@ import { CompanyLogo } from "@/components/company-logo";
 import { PersonalRatingSelect } from "@/components/personal-rating-select";
 import { parseLedgerFilters, validFilterDate } from "@/lib/ledger-filters";
 import { applicationSources, sourceLabel } from "@/lib/application-sources";
+import { extensionStoreUrl } from "@/lib/extension-store";
 const labels: Record<string, string> = {
   source: "출처",
   applicationId: "지원 ID",
@@ -1056,7 +1057,7 @@ export default function Ledger({
           {autoLinks.paused && (
             <Button asChild variant="outline" size="lg" className="rounded-xl border-primary/25 shadow-sm">
             <a
-              href="https://github.com/koremp/boot-da-good-job/releases"
+              href={extensionStoreUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
