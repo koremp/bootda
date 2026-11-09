@@ -60,14 +60,14 @@ pnpm start
 
 ## 확장 배포
 
-`extension/manifest.json`의 버전을 변경한 뒤, 검증한 소스와 배포 설정을 커밋하고 GitHub에 올립니다. 버전과 일치하는 태그를 푸시하면 GitHub Actions가 확장 ZIP을 생성해 Releases에 게시합니다.
+`extension/manifest.json`의 버전과 [릴리스 노트](docs/extension-release-notes.md)를 갱신하고 PR을 올립니다. 머지된 커밋에 버전과 일치하는 `extension-v<버전>` 태그를 푸시하면 GitHub Actions가 검증 후 확장 ZIP을 GitHub Releases에 게시합니다. 스토어 자동 게시를 활성화하면 같은 ZIP을 Chrome 웹 스토어 심사에도 제출합니다.
 
 ```powershell
-git tag extension-v1.7.2
-git push origin extension-v1.7.2
+git tag extension-vX.Y.Z COMMIT_SHA
+git push origin extension-vX.Y.Z
 ```
 
-태그는 반드시 배포할 커밋을 가리켜야 합니다. 작업 폴더의 미커밋 변경은 배포되지 않습니다. 태그 버전과 manifest 버전이 다르면 배포가 실패합니다.
+`X.Y.Z`를 manifest 버전으로, `COMMIT_SHA`를 `main`에 머지된 배포 커밋의 SHA로 바꿉니다. 작업 폴더의 미커밋 변경은 배포되지 않습니다. 태그 버전과 manifest 버전이 다르면 배포가 실패합니다.
 
 로컬 패키지 확인은 다음 명령으로 실행합니다. 결과는 Git에서 제외되는 `dist/`에 생성되며, ZIP 최상위에 `manifest.json`이 들어갑니다.
 
@@ -75,7 +75,22 @@ git push origin extension-v1.7.2
 powershell -File scripts/package-extension.ps1
 ```
 
-GitHub에서 받은 ZIP은 압축 해제 후 개발자 모드로 설치합니다. Chrome 웹 스토어를 통한 설치 및 자동 업데이트를 제공하려면 개발자 계정 등록, 스토어 소개·이미지·개인정보 관련 정보 준비, ZIP 업로드와 심사가 필요합니다. 현재 스토어 등록과 공개 설치 링크는 준비되지 않았습니다. [공식 등록 안내](https://developer.chrome.com/docs/webstore/publish)를 참고하세요.
+사용자는 [Chrome 웹 스토어의 붙다 · BootDa](https://chromewebstore.google.com/detail/dohejenhfphmhngnlcjbjigbgfpodglj)에서 설치할 수 있습니다. GitHub에서 받은 ZIP은 압축을 풀어 개발자 모드에서 로드할 수 있습니다.
+
+### Chrome 웹 스토어 자동 게시 설정
+
+1. Google Cloud에서 Chrome Web Store API를 활성화하고, 서비스 계정을 Chrome 웹 스토어 개발자 대시보드의 게시자 계정에 연결합니다. 대시보드의 **게시자 → 설정**에서 게시자 ID를 확인합니다. [서비스 계정 설정](https://developer.chrome.com/docs/webstore/service-accounts) · [게시자 ID 확인](https://developer.chrome.com/docs/webstore/using-api/#obtain-your-publisher-id)
+2. GitHub Actions용 Workload Identity Federation 공급자를 만들고, 해당 저장소의 워크플로가 서비스 계정을 가장할 수 있도록 `roles/iam.workloadIdentityUser`를 부여합니다. 공급자 조건에서 `koremp/bootda`의 `repository_id`와 `refs/tags/extension-v`로 시작하는 `ref`, `.github/workflows/extension-release.yml`의 `workflow_ref`로 대상을 제한합니다. GitHub 태그 규칙에서 `extension-v*` 태그의 생성·변경 권한을 릴리스 담당자로 제한합니다. [Workload Identity Federation 설정](https://github.com/google-github-actions/auth#preferred-workload-identity-federation)
+3. GitHub 저장소의 **Settings → Secrets and variables → Actions → Variables**에 아래 값을 설정합니다. 앞의 세 값을 등록한 뒤 `CHROME_WEB_STORE_ENABLED`를 `true`로 설정합니다. 워크플로는 서비스 계정 키 파일 대신 단기 토큰을 사용합니다.
+
+| 변수 | 값 |
+| --- | --- |
+| `CHROME_WEB_STORE_WIF_PROVIDER` | `projects/.../locations/global/workloadIdentityPools/.../providers/...` 형식의 공급자 이름 |
+| `CHROME_WEB_STORE_SERVICE_ACCOUNT` | 개발자 대시보드에 연결한 서비스 계정 이메일 |
+| `CHROME_WEB_STORE_PUBLISHER_ID` | 개발자 대시보드의 게시자 ID |
+| `CHROME_WEB_STORE_ENABLED` | 스토어 제출을 활성화하려면 `true` |
+
+스토어 심사를 통과하면 새 버전이 자동으로 공개됩니다. GitHub Releases 게시 후 스토어 작업만 실패했다면 Actions에서 **Re-run failed jobs**를 선택합니다. 업로드는 성공했지만 제출에 실패했고 같은 버전의 재업로드가 거절된다면, 개발자 대시보드에서 업로드된 버전을 확인한 뒤 해당 초안을 제출합니다. 이미 다른 버전이 심사 중이거나 게시 대기 중이면 해당 제출을 처리한 뒤 다시 실행합니다.
 
 ## 데이터와 수집 범위
 

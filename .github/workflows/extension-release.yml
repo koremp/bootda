@@ -34,3 +34,49 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh release create "$RELEASE_TAG" dist/*.zip --verify-tag --title "Chrome extension $RELEASE_TAG" --notes-file docs/extension-release-notes.md
+
+  chrome-web-store:
+    if: ${{ vars.CHROME_WEB_STORE_ENABLED == 'true' }}
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: chrome-web-store-publish
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release commit and download its ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo 'Chrome Web Store release tags must point to a commit on main.' >&2
+            exit 1
+          fi
+          gh release download "$RELEASE_TAG" --pattern "bootda-extension-${RELEASE_TAG#extension-v}.zip" --dir dist
+      - name: Authenticate to Google Cloud
+        id: google-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.CHROME_WEB_STORE_WIF_PROVIDER }}
+          service_account: ${{ vars.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Upload and submit the extension for review
+        shell: pwsh
+        env:
+          CHROME_WEB_STORE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring('extension-v'.Length)
+          ./scripts/publish-chrome-web-store.ps1 -ArchivePath "dist/bootda-extension-$version.zip" -Version $version
