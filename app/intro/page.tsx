@@ -98,7 +98,16 @@ export default async function IntroPage() {
 
         <section className={styles.closing}><p className={styles.eyebrow}>ONE STEP CLOSER</p><h2>당신의 다음 챕터,<br />붙다와 차곡차곡.</h2><p>어제의 지원이 오늘의 준비로, 그리고 다음 기회로 이어지도록.</p><Link href={destination} className={styles.primary}>{signedIn ? recordsLabel : "붙다 시작하기"} <ArrowRight size={18} /></Link><span className={styles.closingMark} aria-hidden="true">✳</span></section>
       </main>
-      <footer className={styles.footer}><div><strong>붙다 <span>BootDa</span></strong><p>지원부터 합격까지, 나의 커리어를 차곡차곡.</p></div><nav aria-label="서비스 링크"><Link href={destination}>{signedIn ? recordsLabel : "로그인"}</Link><Link href="/terms">이용약관</Link><Link href="/privacy">개인정보 처리방침</Link><a href="https://github.com/koremp/bootda" target="_blank" rel="noreferrer">GitHub <span className="sr-only">(새 탭)</span><ArrowUpRight size={12} /></a></nav></footer>
+      <footer className={styles.footer}>
+        <div><strong>붙다 <span>BootDa</span></strong><p>지원부터 합격까지, 나의 커리어를 차곡차곡.</p></div>
+        <nav aria-label="서비스 링크">
+          <Link href={destination}>{signedIn ? recordsLabel : "로그인"}</Link>
+          <Link href="/terms">이용약관</Link>
+          <Link href="/privacy">개인정보 처리방침</Link>
+          <Link href="/contact">문의하기</Link>
+          <a href="https://github.com/koremp/bootda" target="_blank" rel="noreferrer">GitHub <span className="sr-only">(새 탭)</span><ArrowUpRight size={12} /></a>
+        </nav>
+      </footer>
     </div>
   );
 }
