@@ -3,6 +3,44 @@
 .intro a:focus-visible { outline: 2px solid #345439; outline-offset: 6px; border-radius: 4px; }
 .skip { position: absolute; top: -100px; left: 20px; z-index: 10; background: white; padding: 12px; }
 .skip:focus { top: 12px; }
+.installBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #ccd8bd;
+  background: #e4ebd6;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+  word-break: keep-all;
+}
+.installButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 7px;
+  background: #254c34;
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+}
+.installButton:hover { background: #203f2e; }
+.installActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; }
+.installGuide, .installDismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  font-size: 13px;
+}
+.installGuide { font-weight: 650; }
+.installDismiss { color: #4c644b; }
+.installGuide:hover, .installDismiss:hover { text-decoration: underline; text-underline-offset: 4px; }
+.installDismiss:focus-visible { outline: 2px solid #345439; outline-offset: 2px; border-radius: 4px; }
 .header { padding-block: 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid #dce2d4; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 23px; font-weight: 750; }
 .brand span { font-size: 12px; font-weight: 450; color: #7b8477; }
@@ -64,7 +102,8 @@
 .platforms > div { display: flex; align-items: center; justify-content: center; gap: 40px; color: #6f7d62; font-size: 20px; font-weight: 650; }
 .platforms svg { color: #a9b39d; }
 .platforms strong { color: #345439; }
-.section { padding-block: 95px; scroll-margin-top: 30px; }
+.section { padding-block: 95px; }
+.sectionAnchor { scroll-margin-top: 30px; }
 .section h2 { font-size: 36px; font-weight: 700; letter-spacing: -.06em; line-height: 1.4; margin-top: 18px; }
 .why { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; border-bottom: 1px solid #e0e6d8; }
 .whyCopy { font-size: 14px; line-height: 1.95; color: #7a8471; padding-top: 32px; }
@@ -97,7 +136,7 @@
 .videoHeading { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 10px 24px; margin-bottom: 18px; }
 .videoHeading h3 { margin-top: 8px; font-size: clamp(23px, 4vw, 30px); font-weight: 700; letter-spacing: -.045em; }
 .videoHeading > p { font-size: 13px; color: #53624d; }
-.connectionNote { margin-bottom: 16px; padding: 14px 18px; border-left: 3px solid #82986e; border-radius: 0 8px 8px 0; background: #edf2e6; color: #345439; font-size: 14px; line-height: 1.65; }
+.connectionNote { scroll-margin-top: 24px; margin-bottom: 16px; padding: 14px 18px; border-left: 3px solid #82986e; border-radius: 0 8px 8px 0; background: #edf2e6; color: #345439; font-size: 14px; line-height: 1.65; }
 .connectionNote p { margin-top: 4px; }
 .demoVideo { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #203f2e; border-radius: 12px; }
 .videoTranscript { margin-top: 14px; color: #426238; font-size: 14px; line-height: 1.7; }

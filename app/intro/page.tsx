@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, Check, CirclePlay, FolderHeart, Layers2, List
 import { extensionStoreUrl } from "@/lib/extension-store";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import ExtensionInstallBanner from "./extension-install-banner";
 import styles from "./intro.module.css";
 
 export const metadata: Metadata = {
@@ -41,6 +42,7 @@ export default async function IntroPage() {
   return (
     <div className={styles.intro}>
       <a className={styles.skip} href="#main">본문으로 건너뛰기</a>
+      <ExtensionInstallBanner />
       <header className={`page-shell ${styles.header}`}>
         <Link href="/intro" className={styles.brand} aria-label="붙다 소개 홈"><Image src="/logo.svg" alt="" width={34} height={34} />붙다 <span>BootDa</span></Link>
         <nav aria-label="소개 페이지 메뉴"><a href="#why">만든 이유</a><a href="#for-you">이런 분께</a><a href="#how">사용 방법</a></nav>
@@ -73,13 +75,13 @@ export default async function IntroPage() {
 
         <div className={styles.platforms}><p>여러 곳의 지원 기록, 하나의 흐름으로</p><div><span>사람인</span><span>잡코리아</span><span>wanted</span><MoveRight size={22} /><strong>붙다</strong></div></div>
 
-        <section id="why" className={`page-shell ${styles.section} ${styles.why}`}>
-          <div><p className={styles.eyebrow}>01 — WHY BOOTDA</p><h2>취업 준비만으로도 바쁜데,<br />정리까지 일이 되지 않도록.</h2></div>
+        <section className={`page-shell ${styles.section} ${styles.why}`}>
+          <div><p id="why" className={`${styles.eyebrow} ${styles.sectionAnchor}`} tabIndex={-1}>01 — WHY BOOTDA</p><h2>취업 준비만으로도 바쁜데,<br />정리까지 일이 되지 않도록.</h2></div>
           <div className={styles.whyCopy}><p>지원한 회사는 늘어나는데 기록은 채용 사이트와 메모장, 엑셀에 흩어져 있죠. 어디까지 진행됐는지 확인하려고 여러 탭을 오가다 보면, 정작 준비에 써야 할 시간이 줄어듭니다.</p><p>붙다는 이 번거로움을 줄이기 위한 프로젝트입니다. <strong>지원 기록과 진행 상황, 회사에 대한 생각을 한곳에 모아</strong> 다음 행동을 더 쉽게 결정할 수 있도록 만들었습니다.</p><div className={styles.manifesto}><Sprout size={22} /><span>합격이라는 결과까지, 그 사이의 노력도 남도록.</span></div></div>
         </section>
 
-        <section id="for-you" className={`page-shell ${styles.section} ${styles.audience}`}>
-          <p className={styles.eyebrow}>02 — MADE FOR YOU</p><div className={styles.sectionHeading}><h2>이런 순간이라면,<br />붙다가 필요해요.</h2><p>첫 취업도, 새로운 도전도.<br />지원이 쌓일수록 더 가벼워지는 관리.</p></div>
+        <section className={`page-shell ${styles.section} ${styles.audience}`}>
+          <p id="for-you" className={`${styles.eyebrow} ${styles.sectionAnchor}`} tabIndex={-1}>02 — MADE FOR YOU</p><div className={styles.sectionHeading}><h2>이런 순간이라면,<br />붙다가 필요해요.</h2><p>첫 취업도, 새로운 도전도.<br />지원이 쌓일수록 더 가벼워지는 관리.</p></div>
           <div className={styles.audienceGrid}>{[
             { number: "01", title: "여러 채용 사이트를 오가는 분", quote: "“이 회사, 어디서 지원했더라?”", text: "사람인·잡코리아·원티드의 기록을 모아 사이트마다 확인하던 지원 내역을 한곳에서 살펴보세요.", icon: Layers2 },
             { number: "02", title: "지원한 회사의 평점을 비교하는 분", quote: "“이 회사의 잡플래닛 평점은 어떨까?”", text: "지원 기록에 잡플래닛 평점과 리뷰 수를 연결해 회사별 정보를 한눈에 살펴보세요.", icon: ListChecks },
@@ -87,8 +89,8 @@ export default async function IntroPage() {
           ].map(({ number, title, quote, text, icon: Icon }) => <article key={number} className={styles.audienceCard}><div className={styles.cardTop}><Icon size={25} strokeWidth={1.5} /><span>{number}</span></div><p className={styles.quote}>{quote}</p><h3>{title}</h3><p>{text}</p></article>)}</div>
         </section>
 
-        <section id="how" className={`page-shell ${styles.section} ${styles.how}`}>
-          <div><p className={styles.eyebrow}>03 — A LITTLE MORE ORGANIZED</p><h2>모으고, 살펴보고,<br />다음을 준비해요.</h2><p className={styles.howLead}>복잡한 관리 대신, 단순한 세 단계.<br />지금까지의 지원이 다음을 위한 기록이 됩니다.</p><Link href={destination} className={styles.textLink}>{signedIn ? recordsLabel : "내 기록 시작하기"} <ArrowRight size={17} /></Link></div>
+        <section className={`page-shell ${styles.section} ${styles.how}`}>
+          <div><p id="how" className={`${styles.eyebrow} ${styles.sectionAnchor}`} tabIndex={-1}>03 — A LITTLE MORE ORGANIZED</p><h2>모으고, 살펴보고,<br />다음을 준비해요.</h2><p className={styles.howLead}>복잡한 관리 대신, 단순한 세 단계.<br />지금까지의 지원이 다음을 위한 기록이 됩니다.</p><Link href={destination} className={styles.textLink}>{signedIn ? recordsLabel : "내 기록 시작하기"} <ArrowRight size={17} /></Link></div>
           <ol className={styles.steps}>{[
             ["흩어진 기록을 가져오세요", "Chrome 확장에서 지원 내역을 수집하고, 미리보기에서 저장할 항목을 승인하세요. 직접 입력하거나 CSV·JSON 파일로 가져올 수도 있어요."],
             ["잡플래닛 평점을 연결하세요", "잡플래닛에 로그인하고 붙다에서 미연결 회사의 평점을 검색하세요. 지원 기록에서 회사 평점과 리뷰 수를 함께 볼 수 있어요."],
@@ -102,7 +104,7 @@ export default async function IntroPage() {
               </div>
               <p id="demo-description">가상 지원 기록과 예시 평점으로 촬영한 붙다 사용 화면입니다.</p>
             </div>
-            <div className={styles.connectionNote}>
+            <div id="account-connection" className={styles.connectionNote} tabIndex={-1}>
               <strong>처음이라면 Chrome 확장을 설치하고 계정을 연결하세요.</strong>
               <p>붙다에 로그인한 뒤 확장에서 <b>계정 연결 관리 → 웹앱 계정 연결 설정 열기</b>를 누르세요. 설정 화면에서 로그인한 계정을 확인하고 연결하면, 선택해 저장한 기록을 붙다 웹에서 볼 수 있어요. 연결 전에는 확장에만 저장돼요.</p>
             </div>
