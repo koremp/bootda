@@ -17,7 +17,7 @@ export default function ContactPage() {
   return (
     <>
       <header className="border-b bg-card">
-        <div className="mx-auto flex h-[72px] max-w-5xl items-center justify-between gap-4 px-5 sm:px-8">
+        <div className="page-shell flex h-[72px] items-center justify-between gap-4">
           <Brand />
           <Link
             href="/intro"
