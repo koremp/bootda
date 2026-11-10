@@ -10,7 +10,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Pull request workflow
 
-Create a topic branch from `origin/main` for each change. Commit and push only to the topic branch, then open a pull request targeting `main`. Leave the pull request open for the repository owner to merge. Never push or force-push to `main`, merge a pull request, enable auto-merge, or deploy directly to production.
+Create a topic branch from `origin/main` for each change. Use Git Flow naming for new work branches:
+
+- `feature/<short-description>` for features and routine changes.
+- `release/<version>` for release preparation.
+- `hotfix/<short-description>` for urgent production fixes.
+
+Commit and push only to the topic branch, then open a pull request targeting `main`.
+
+Codex may merge a specific pull request when the repository owner explicitly asks for that merge, the current changes have been reviewed, and all required checks have passed. Otherwise, leave the pull request open for the repository owner to merge.
+
+Never push or force-push to `main`, enable auto-merge, or deploy directly to production.
 
 ## Extension versioning
 
