@@ -71,7 +71,8 @@ export default function PrivacyPage() {
       </p>
       <p>
         문의 페이지에 제출한 제목, 내용, 선택 입력한 답변 이메일은 문의 접수와
-        답변을 위해 Formspree에 저장되며 운영팀에 이메일로 전달됩니다.
+        답변을 위해 운영팀에 이메일로 전달됩니다. Formspree로 문의를 접수하는
+        경우 입력한 내용이 Formspree에도 저장됩니다.
       </p>
       <h2 className="mt-8 text-lg font-semibold">5. 쿠키와 기기 저장소</h2>
       <p>

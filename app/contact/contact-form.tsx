@@ -13,7 +13,11 @@ import {
 
 const sendError = "문의 전송을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.";
 
-export default function ContactForm() {
+export default function ContactForm({
+  usesFormspree,
+}: {
+  usesFormspree: boolean;
+}) {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -155,8 +159,9 @@ export default function ContactForm() {
           <Send aria-hidden="true" />
         </Button>
         <p className="text-xs leading-5 text-muted-foreground">
-          문의 제목, 내용, 답변받을 이메일은 문의 접수와 답변을 위해 Formspree에
-          저장되고 운영팀에 이메일로 전달됩니다.
+          {usesFormspree
+            ? "문의 제목, 내용, 답변받을 이메일은 문의 접수와 답변을 위해 Formspree에 저장되고 운영팀에 이메일로 전달됩니다."
+            : "문의 제목, 내용, 답변받을 이메일은 문의 접수와 답변을 위해 운영팀에 Gmail로 전달됩니다."}
         </p>
       </div>
     </form>

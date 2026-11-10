@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, Mail } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Card, CardContent } from "@/components/ui/card";
-import { getContactFormId, SUPPORT_EMAIL } from "@/lib/contact";
+import { SUPPORT_EMAIL } from "@/lib/contact";
+import { getContactDelivery } from "@/lib/contact-delivery";
 import ContactForm from "./contact-form";
 
 export const metadata = {
@@ -13,7 +14,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default function ContactPage() {
-  const configured = Boolean(getContactFormId());
+  const delivery = getContactDelivery();
   return (
     <>
       <header className="border-b bg-card">
@@ -40,8 +41,8 @@ export default function ContactPage() {
         </div>
         <Card>
           <CardContent>
-            {configured ? (
-              <ContactForm />
+            {delivery ? (
+              <ContactForm usesFormspree={delivery.provider === "formspree"} />
             ) : (
               <p className="text-sm leading-6">
                 지금은 웹에서 문의를 보낼 수 없습니다. 운영팀 이메일은{" "}

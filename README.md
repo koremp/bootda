@@ -51,6 +51,12 @@ pnpm start
 
 새 운영 배포의 `/contact`에서 테스트 문의를 보내 운영팀 Gmail의 수신을 확인하세요. 답변받을 이메일을 입력하면 해당 주소가 회신 주소로 설정됩니다.
 
+#### Gmail SMTP로 전환
+
+운영팀 Gmail 계정 `boot.da.good.job@gmail.com`에서 [앱 비밀번호](https://support.google.com/accounts/answer/185833?hl=ko)를 발급받으세요. Vercel Production에 `CONTACT_GMAIL_APP_PASSWORD`를 **Secret**으로 등록하고, `CONTACT_EMAIL_PROVIDER=gmail`을 설정한 뒤 새 배포에 적용하세요. `/contact`에서 테스트 문의를 보내 운영팀 Gmail 받은편지함에 도착하는지 확인하세요.
+
+Formspree로 돌아가려면 유효한 `CONTACT_FORMSPREE_FORM_ID`를 유지한 상태에서 `CONTACT_EMAIL_PROVIDER=formspree`로 바꾸고 다시 배포하세요.
+
 ## Chrome 확장
 
 현재 확장 소스 버전은 **1.9.1**입니다. 웹앱 배포 및 [인증 URL 설정](AUTH_SETUP.md)이 필요합니다.
