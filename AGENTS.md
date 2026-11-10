@@ -1,27 +1,19 @@
-<!-- BEGIN:nextjs-agent-rules -->
+## Next.js 문서 확인
 
-## This is NOT the Next.js you know
+이 프로젝트에서 사용하는 Next.js 버전에는 호환성을 깨는 변경 사항이 있다. API, 관례, 파일 구조가 이전 버전과 다를 수 있으므로 코드를 작성하기 전에 이 파일이 있는 디렉터리를 기준으로 `node_modules/next/dist/docs/`의 관련 문서를 읽고 지원 중단 안내를 따른다. 모노레포에서는 저장소 루트에서 `next` 패키지를 찾을 수 없는 경우가 있다.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+## `main` 브랜치 변경 절차
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+`origin/main`에서 변경마다 별도 브랜치를 만든다. 작업 브랜치 이름은 Git Flow 규칙을 따른다.
 
-<!-- END:nextjs-agent-rules -->
+- 기능 추가 및 일반 변경은 `feature/<short-description>`을 사용한다.
+- 릴리스 준비는 `release/<version>`을 사용한다.
+- 운영 환경의 긴급 수정은 `hotfix/<short-description>`을 사용한다.
 
-## Pull request workflow
+작업 브랜치에만 커밋하고 푸시한 뒤 `main`을 대상으로 PR을 연다. 저장소 소유자가 해당 PR의 병합을 명시적으로 요청하고, 현재 변경 사항의 리뷰를 마쳤으며, 모든 필수 검사를 통과한 경우에만 Codex가 호스팅 플랫폼의 PR 병합 기능을 사용해 병합할 수 있다. 이 조건을 충족하지 않으면 저장소 소유자가 병합할 수 있도록 PR을 열어 둔다.
 
-Create a topic branch from `origin/main` for each change. Use Git Flow naming for new work branches:
+`main`에서 직접 커밋하거나, 로컬에서 다른 브랜치를 `main`에 병합하거나, `main`에 직접 푸시하거나 강제 푸시하는 행위를 금지한다. 해당 브랜치의 PR이 이미 열려 있어도 이 규칙을 적용한다. 자동 병합을 활성화하거나 운영 환경에 직접 배포하는 행위도 금지한다.
 
-- `feature/<short-description>` for features and routine changes.
-- `release/<version>` for release preparation.
-- `hotfix/<short-description>` for urgent production fixes.
+## Chrome 확장 프로그램 버전 관리
 
-Commit and push only to the topic branch, then open a pull request targeting `main`.
-
-Codex may merge a specific pull request when the repository owner explicitly asks for that merge, the current changes have been reviewed, and all required checks have passed. Otherwise, leave the pull request open for the repository owner to merge.
-
-Never push or force-push to `main`, enable auto-merge, or deploy directly to production.
-
-## Extension versioning
-
-Whenever modifying the Chrome extension, increment `extension/manifest.json`'s version for each completed change and record the change in `docs/extension-release-notes.md`. Use a patch increment for fixes unless a larger version increment is warranted.
+Chrome 확장 프로그램의 변경을 완료할 때마다 `extension/manifest.json`의 버전을 올리고 변경 내용을 `docs/extension-release-notes.md`에 기록한다. 버그 수정은 마이너 또는 메이저 버전을 올려야 할 이유가 있는 경우를 제외하고 패치 버전을 올린다.
