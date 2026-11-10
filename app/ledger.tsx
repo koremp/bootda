@@ -863,7 +863,7 @@ export default function Ledger({
     </nav>
   );
   return (
-    <main className="workspace-width career-workspace mx-auto max-w-[1920px] px-4 py-6 sm:px-5 md:px-10 md:py-12">
+    <main className="page-shell workspace-width career-workspace py-6 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="eyebrow">MY CAREER WORKSPACE</p>

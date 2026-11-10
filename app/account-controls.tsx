@@ -62,10 +62,10 @@ export default function AccountControls({
   return (
     <>
       <div className="workspace-width border-b bg-white">
-        <div className="mx-auto flex h-[72px] max-w-[1920px] items-center justify-between gap-3 px-5 md:px-10">
+        <div className="page-shell flex h-[72px] items-center justify-between gap-3">
           <Brand />
           <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className="max-[360px]:hidden">
               <Link href="/intro">서비스 소개</Link>
             </Button>
             <DropdownMenu>
