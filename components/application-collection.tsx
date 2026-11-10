@@ -33,9 +33,15 @@ export function collectionRequest(
       () =>
         finish(
           undefined,
-          "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
+          input.type === "applicationCollectionPing"
+            ? "붙다 확장 프로그램에 연결할 수 없습니다. 설치되어 있다면 Chrome에서 확장이 켜져 있는지 확인해주세요."
+            : "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
         ),
-      input.type === "startApplicationCollection" ? 30000 : 15000,
+      input.type === "applicationCollectionPing"
+        ? 3000
+        : input.type === "startApplicationCollection"
+          ? 30000
+          : 15000,
     );
     function finish(response?: CollectionResponse, error?: string) {
       clearTimeout(timer);
@@ -113,6 +119,7 @@ export function ApplicationCollection({
   const [job, setJob] = useState<CollectionJob | null>(null);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [showExtensionSetup, setShowExtensionSetup] = useState(false);
   const progressPanel = useRef<HTMLDivElement | null>(null);
   const controller = useRef<AbortController | null>(null);
   const stopped = useRef(false);
@@ -170,6 +177,8 @@ export function ApplicationCollection({
       updatedAt: startedAt,
     });
     setFailed(false);
+    setShowExtensionSetup(false);
+    let extensionReady = false;
     let uploadedCount = 0;
     let overlapCount = 0;
     let stopReason = "";
@@ -190,6 +199,7 @@ export function ApplicationCollection({
         throw Error(
           "자동 수집·업로드를 사용하려면 붙다 확장 1.11.10 이상으로 업데이트하고 새로고침해주세요.",
         );
+      extensionReady = true;
       const incremental = capability.incremental === true;
       for (const [platform, label] of selected) {
         if (active.signal.aborted || stopped.current) break;
@@ -348,6 +358,7 @@ export function ApplicationCollection({
     } catch (error) {
       if (!active.signal.aborted) {
         setFailed(true);
+        setShowExtensionSetup(!extensionReady && !stopped.current);
         setMessage(error instanceof Error ? error.message : String(error));
       }
     } finally {
@@ -451,7 +462,29 @@ export function ApplicationCollection({
         백그라운드에서 수집하고 계정에 자동 업로드합니다. 전체 수집은 원티드 →
         잡코리아 → 사람인 순서로 진행합니다.
       </p>
-      {(busy || Object.keys(platformStates).length > 0) && (
+      {showExtensionSetup && (
+        <div className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-sm">
+          <div role="alert" className="space-y-1">
+            <p className="font-semibold">붙다 확장 프로그램이 필요합니다</p>
+            <p>{message}</p>
+          </div>
+          <Button asChild size="sm">
+            <a
+              href="https://chromewebstore.google.com/detail/dohejenhfphmhngnlcjbjigbgfpodglj"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Chrome 웹 스토어에서 설치하기
+            </a>
+          </Button>
+          <p className="text-muted-foreground">
+            설치한 뒤 이 페이지를 새로고침하고 다시 수집해주세요. 확장에
+            저장한 기록도 동기화하려면 확장의 ‘웹앱 계정 연결 설정’에서 붙다
+            계정을 연결하세요.
+          </p>
+        </div>
+      )}
+      {!showExtensionSetup && (busy || Object.keys(platformStates).length > 0) && (
         <div
           ref={progressPanel}
           aria-label="플랫폼별 수집 및 업로드 진행 상황"
@@ -644,7 +677,7 @@ export function ApplicationCollection({
           </ul>
         </div>
       )}
-      {message && (
+      {message && !showExtensionSetup && (
         <p
           role={failed ? "alert" : "status"}
           className="text-sm text-muted-foreground"
