@@ -1,14 +1,17 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function PersonalRatingSelect({
   company,
+  className,
   value,
   disabled,
   onChange,
 }: {
   company: string;
+  className?: string;
   value?: number;
   disabled?: boolean;
   onChange: (rating: number | undefined) => boolean | Promise<boolean>;
@@ -61,7 +64,12 @@ export function PersonalRatingSelect({
   }
   return (
     <div className="w-28 shrink-0">
-      <div className="flex h-11 sm:h-7 items-center rounded-md border bg-white text-sm text-amber-800 focus-within:ring-2 focus-within:ring-ring/30">
+      <div
+        className={cn(
+          "flex h-11 sm:h-7 items-center rounded-md border bg-white text-sm text-amber-800 focus-within:ring-2 focus-within:ring-ring/30",
+          className,
+        )}
+      >
         <input
           type="number"
           min="0"

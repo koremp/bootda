@@ -807,6 +807,61 @@ export default function Ledger({
     if (companies) switchView("companies");
     else if (tab === "companies") switchView("list");
   }
+  const pageSizePicker = (
+    <label className="flex items-center gap-2">
+      페이지당 표시
+      <select
+        className="rounded-md border bg-background px-2 py-1.5"
+        value={pageSize}
+        onChange={(e) => setPageSize(Number(e.target.value))}
+      >
+        {[20, 50, 100].map((size) => (
+          <option key={size} value={size}>
+            {size}개
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const pageNavigation = (
+    <nav aria-label="페이지 이동" className="flex items-center gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={currentPage === 1}
+        onClick={() => setPage(1)}
+      >
+        처음
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={currentPage === 1}
+        onClick={() => setPage(currentPage - 1)}
+      >
+        이전
+      </Button>
+      <span className="px-2 tabular-nums" aria-label="현재 페이지">
+        {currentPage} / {totalPages}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={currentPage === totalPages}
+        onClick={() => setPage(currentPage + 1)}
+      >
+        다음
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={currentPage === totalPages}
+        onClick={() => setPage(totalPages)}
+      >
+        마지막
+      </Button>
+    </nav>
+  );
   return (
     <main className="workspace-width career-workspace mx-auto max-w-[1920px] px-4 py-6 sm:px-5 md:px-10 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-5">
@@ -1797,7 +1852,15 @@ export default function Ledger({
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border bg-white">
-            <Table className="application-table">
+            <div className="grid grid-cols-1 items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground sm:grid-cols-[1fr_auto_1fr]">
+              <div className="justify-self-end sm:col-start-3 sm:row-start-1">
+                {pageSizePicker}
+              </div>
+              <div className="justify-self-center max-sm:[&_button]:px-2 sm:col-start-2 sm:row-start-1">
+                {pageNavigation}
+              </div>
+            </div>
+            <Table className="application-table text-[13px] leading-5">
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableHead className="w-10 pl-4">
@@ -1838,6 +1901,7 @@ export default function Ledger({
                 {pageRows.map(({ r, i }) => {
                   const g = companyGroups.get(companyKey(r.company)),
                     info = g ? companyInfo(g.rows) : undefined;
+                  const platform = sourceLabel(r.source);
                   return (
                     <TableRow key={key(r)}>
                       <TableCell data-label="선택" className="pl-4">
@@ -1863,10 +1927,11 @@ export default function Ledger({
                             rows={g?.rows || [r]}
                             className="size-9"
                           />
-                          <div>
-                            <div className="flex items-center gap-2">
+                          <div className="min-w-0 max-w-96">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
                               <button
-                                className="text-sm font-bold tracking-tight text-foreground hover:text-primary"
+                                className="min-w-0 truncate text-left font-bold tracking-tight text-foreground hover:text-primary"
+                                title={r.company}
                                 onContextMenu={(event) =>
                                   openCompanyMenu(event, r.company)
                                 }
@@ -1876,34 +1941,38 @@ export default function Ledger({
                               >
                                 {r.company}
                               </button>
-                              {g && g.rows.length > 1 && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                                  {g.rows.length}건 지원
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-1 text-sm font-medium text-foreground/85">
-                              {r.position}
-                            </p>
-                            <span className="mt-1 inline-block text-xs text-muted-foreground/70">
-                              {sourceLabel(r.source)}{" "}
+                              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                                {g?.rows.length ?? 1}건 지원
+                              </span>
+                              <span
+                                className="max-w-[45%] min-w-0 truncate text-xs text-muted-foreground/70"
+                                title={platform}
+                              >
+                                {platform}
+                              </span>
                               {r.url && (
                                 <a
                                   href={r.url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="ml-2 underline"
+                                  className="shrink-0 text-xs text-muted-foreground/70 underline"
                                 >
                                   공고 보기
                                 </a>
                               )}
-                            </span>
+                            </div>
+                            <p
+                              className="mt-1 truncate font-medium text-foreground/85"
+                              title={r.position}
+                            >
+                              {r.position}
+                            </p>
                           </div>
                         </div>
                       </TableCell>
                       <TableCell
                         data-label="지원일"
-                        className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground"
+                        className="whitespace-nowrap font-semibold tabular-nums text-foreground"
                       >
                         {r.appliedAt || "–"}
                       </TableCell>
@@ -1911,7 +1980,7 @@ export default function Ledger({
                         <select
                           aria-label={`${r.company} 지원 상태`}
                           className={cn(
-                            "h-8 max-w-40 rounded-md border-0 px-2 text-sm font-bold outline-none focus:ring-2 focus:ring-ring/30",
+                            "h-8 max-w-40 rounded-md border-0 px-2 font-bold outline-none focus:ring-2 focus:ring-ring/30",
                             statusColors[stageFor(r.status)],
                           )}
                           value={r.status}
@@ -1930,7 +1999,7 @@ export default function Ledger({
                       <TableCell data-label="잡플래닛 별점">
                         <button
                           className={cn(
-                            "flex items-center gap-1.5 text-sm hover:text-primary",
+                            "flex items-center gap-1.5 hover:text-primary",
                             info?.rating !== undefined
                               ? "font-bold tabular-nums text-foreground"
                               : "text-muted-foreground",
@@ -1951,6 +2020,7 @@ export default function Ledger({
                       <TableCell data-label="주관적 별점">
                         <PersonalRatingSelect
                           company={r.company}
+                          className="text-[13px]"
                           value={info?.personalRating}
                           disabled={saving}
                           onChange={(rating) =>
@@ -1965,7 +2035,7 @@ export default function Ledger({
                           key={r.notes}
                           defaultValue={r.notes}
                           maxLength={2000}
-                          className="h-8 min-w-36 truncate border-transparent px-2 text-sm shadow-none hover:border-input"
+                          className="h-8 min-w-36 truncate border-transparent px-2 text-[13px] shadow-none hover:border-input md:text-[13px]"
                           placeholder="메모 남기기…"
                           onBlur={(e) => {
                             if (
@@ -2058,59 +2128,12 @@ export default function Ledger({
               {totalItems ? pageStart + 1 : 0}–
               {Math.min(pageStart + pageSize, totalItems)}건 표시
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2">
-                페이지당 표시
-                <select
-                  className="rounded-md border bg-background px-2 py-1.5"
-                  value={pageSize}
-                  onChange={(e) => setPageSize(Number(e.target.value))}
-                >
-                  {[20, 50, 100].map((size) => (
-                    <option key={size} value={size}>
-                      {size}개
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <nav aria-label="페이지 이동" className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(1)}
-                >
-                  처음
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  이전
-                </Button>
-                <span className="px-2 tabular-nums" aria-label="현재 페이지">
-                  {currentPage} / {totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  다음
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setPage(totalPages)}
-                >
-                  마지막
-                </Button>
-              </nav>
-            </div>
+            {tab === "companies" && (
+              <div className="flex flex-wrap items-center gap-3">
+                {pageSizePicker}
+                {pageNavigation}
+              </div>
+            )}
           </div>
         )}
         <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs leading-6 text-muted-foreground">
