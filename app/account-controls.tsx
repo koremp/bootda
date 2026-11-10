@@ -11,17 +11,19 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, LogOut, Mail, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Mail, MessageSquare, UserRound } from "lucide-react";
 import DeleteAccountDialog from "./delete-account-dialog";
 import EditAccountDialog from "./edit-account-dialog";
 import { createClient } from "../lib/supabase/client";
 export default function AccountControls({
   email,
   userId,
+  feedbackFormUrl,
   canChangePassword = false,
 }: {
   email: string;
   userId: string;
+  feedbackFormUrl?: string;
   canChangePassword?: boolean;
 }) {
   const [error, setError] = useState(""),
@@ -95,6 +97,14 @@ export default function AccountControls({
                     문의하기
                   </Link>
                 </DropdownMenuItem>
+                {feedbackFormUrl && (
+                  <DropdownMenuItem asChild>
+                    <a href={feedbackFormUrl} target="_blank" rel="noopener noreferrer">
+                      <MessageSquare aria-hidden="true" />
+                      버그·개선 제보 ↗
+                    </a>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => void logout()}>
                   <LogOut />
                   로그아웃
