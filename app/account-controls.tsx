@@ -11,7 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Mail, UserRound } from "lucide-react";
 import DeleteAccountDialog from "./delete-account-dialog";
 import EditAccountDialog from "./edit-account-dialog";
 import { createClient } from "../lib/supabase/client";
@@ -88,6 +88,12 @@ export default function AccountControls({
                 <DropdownMenuItem onSelect={() => setEditing(true)}>
                   <UserRound />
                   회원정보 수정
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/contact">
+                    <Mail />
+                    문의하기
+                  </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void logout()}>
                   <LogOut />
