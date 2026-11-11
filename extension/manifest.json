@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "붙다 · BootDa",
-  "version": "1.11.29",
+  "version": "1.11.30",
   "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
   "permissions": [
     "activeTab",
@@ -30,7 +30,7 @@
     "type": "module"
   },
   "host_permissions": [
-    "https://boot-da.vercel.app/*",
+    "https://bootda.my/*",
     "https://www.saramin.co.kr/*",
     "https://saramin.co.kr/*",
     "https://www.wanted.co.kr/*",
@@ -48,7 +48,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://boot-da.vercel.app/*",
+        "https://bootda.my/*",
         "http://127.0.0.1:3000/*",
         "http://localhost:3000/*"
       ],
