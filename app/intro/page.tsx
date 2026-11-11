@@ -1,3 +1,4 @@
+import { contactLinkProps } from "@/lib/contact-form";
 import Link from "next/link";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -132,7 +133,7 @@ export default async function IntroPage() {
           <Link href={destination}>{signedIn ? recordsLabel : "로그인"}</Link>
           <Link href="/terms">이용약관</Link>
           <Link href="/privacy">개인정보 처리방침</Link>
-          <Link href="/contact">문의하기</Link>
+          <a {...contactLinkProps}>문의하기</a>
           <a href="https://github.com/koremp/bootda" target="_blank" rel="noreferrer">GitHub <span className="sr-only">(새 탭)</span><ArrowUpRight size={12} /></a>
         </nav>
       </footer>

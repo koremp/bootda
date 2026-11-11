@@ -1,3 +1,4 @@
+import { contactLinkProps } from "@/lib/contact-form";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
 import { supabaseConfig } from "../../lib/supabase/config";
@@ -160,12 +161,12 @@ export default async function LoginPage({
             >
               개인정보 처리방침
             </Link>
-            <Link
-              href="/contact"
+            <a
+              {...contactLinkProps}
               className="rounded-sm px-1 py-2 underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               문의하기
-            </Link>
+            </a>
           </nav>
           <span className="text-[10px]">
             © {new Date().getFullYear()} BootDa

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, Mail } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Card, CardContent } from "@/components/ui/card";
-import { getContactFormId, SUPPORT_EMAIL } from "@/lib/contact";
-import ContactForm from "./contact-form";
+import { SUPPORT_EMAIL } from "@/lib/contact";
+import { CONTACT_FORM_URL, contactLinkProps } from "@/lib/contact-form";
 
 export const metadata = {
   title: "문의하기 · 붙다",
@@ -13,7 +13,6 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default function ContactPage() {
-  const configured = Boolean(getContactFormId());
   return (
     <>
       <header className="border-b bg-card">
@@ -40,12 +39,13 @@ export default function ContactPage() {
         </div>
         <Card>
           <CardContent>
-            {configured ? (
-              <ContactForm />
+            {CONTACT_FORM_URL ? (
+              <a {...contactLinkProps} className="text-sm underline underline-offset-4">
+                Google Forms에서 문의하기 (새 탭)
+              </a>
             ) : (
               <p className="text-sm leading-6">
-                지금은 웹에서 문의를 보낼 수 없습니다. 운영팀 이메일은{" "}
-                {SUPPORT_EMAIL}입니다.
+                문의 폼이 아직 설정되지 않았습니다. 운영팀 이메일은 {SUPPORT_EMAIL}입니다.
               </p>
             )}
           </CardContent>
