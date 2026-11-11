@@ -1,4 +1,5 @@
 "use client";
+import { contactLinkProps } from "@/lib/contact-form";
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { Brand } from "@/components/brand";
@@ -92,10 +93,10 @@ export default function AccountControls({
                   회원정보 수정
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/contact">
+                  <a {...contactLinkProps}>
                     <Mail />
                     문의하기
-                  </Link>
+                  </a>
                 </DropdownMenuItem>
                 {feedbackFormUrl && (
                   <DropdownMenuItem asChild>
