@@ -1,6 +1,12 @@
 name: Release Chrome extension
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Extension version from manifest.json (for example 1.11.30)'
+        required: true
+        type: string
   push:
     tags:
       - 'extension-v*'
@@ -19,6 +25,7 @@ jobs:
     uses: ./.github/workflows/validate.yml
 
   release:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -26,14 +33,18 @@ jobs:
       - name: Package extension and validate version
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('extension-v{0}', inputs.version) || github.ref_name }}
         run: ./scripts/package-extension.ps1 -ExpectedTag $env:RELEASE_TAG
       - name: Publish release download
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('extension-v{0}', inputs.version) || github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" dist/*.zip --verify-tag --title "Chrome extension $RELEASE_TAG" --notes-file docs/extension-release-notes.md
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            gh release create "$RELEASE_TAG" dist/*.zip --target "$GITHUB_SHA" --title "Chrome extension $RELEASE_TAG" --notes-file docs/extension-release-notes.md
+          else
+            gh release create "$RELEASE_TAG" dist/*.zip --verify-tag --title "Chrome extension $RELEASE_TAG" --notes-file docs/extension-release-notes.md
+          fi
 
   chrome-web-store:
     if: ${{ vars.CHROME_WEB_STORE_ENABLED == 'true' }}
@@ -54,7 +65,7 @@ jobs:
       - name: Verify release commit and download its ZIP
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('extension-v{0}', inputs.version) || github.ref_name }}
         run: |
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo 'Chrome Web Store release tags must point to a commit on main.' >&2
@@ -76,7 +87,7 @@ jobs:
         env:
           CHROME_WEB_STORE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('extension-v{0}', inputs.version) || github.ref_name }}
         run: |
           $version = $env:RELEASE_TAG.Substring('extension-v'.Length)
           ./scripts/publish-chrome-web-store.ps1 -ArchivePath "dist/bootda-extension-$version.zip" -Version $version
