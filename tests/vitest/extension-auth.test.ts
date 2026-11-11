@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("@/app/api/applications/route", () => ({ POST: mocks.imports }));
-const origin = "https://boot-da.vercel.app";
+const origin = "https://bootda.my";
 const returnUrl = "https://" + "a".repeat(32) + ".chromiumapp.org/callback";
 const state = "12345678-1234-4234-8234-123456789abc";
 beforeEach(() => {
