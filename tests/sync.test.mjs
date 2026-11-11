@@ -87,12 +87,12 @@ test('sync rejects unapproved origins and never uploads unbound old local rows i
 });
 
 test('production origin connects and syncs while lookalike domains are rejected',async()=>{
- const productionOrigin='https://boot-da.vercel.app';
+ const productionOrigin='https://bootda.my';
  const t=setup(productionOrigin);
  assert.equal((await t.send({type:'connectSync',origin:productionOrigin})).ok,true);
  assert.equal((await t.send({type:'syncApproved',records:[row]})).ok,true);
  assert.equal(t.sent.length,1);
- for(const deniedOrigin of ['http://boot-da.vercel.app','https://boot-da.vercel.app.evil.example','https://other.vercel.app']){
+ for(const deniedOrigin of ['http://bootda.my','https://bootda.my.evil.example','https://other.vercel.app']){
   assert.match((await t.send({type:'connectSync',origin:deniedOrigin})).error,/허용/);
  }
  const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
@@ -106,25 +106,25 @@ test('connection page account checks do not bind or upload, and stale account ap
 test('disconnect preserves local records and per-account queued batches',async()=>{const t=setup();await t.send({type:'connectSync',origin});t.setOffline(true);await t.send({type:'syncApproved',records:[row]});await t.send({type:'disconnectSync'});assert.equal(t.state.syncConnection,undefined);assert.equal(t.state.syncOutbox.length,1);});
 
 test('explicit production connection migrates only same-user legacy batches in the verified database',async()=>{
- const t=setup('https://boot-da.vercel.app');
+ const t=setup('https://bootda.my');
  const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row],preserveStatus:true};
  const other={...old,id:randomUUID(),userId:'user-b'};
  t.state.syncOutbox=[old,other];
- await t.send({type:'checkSyncAccount',origin:'https://boot-da.vercel.app'});
+ await t.send({type:'checkSyncAccount',origin:'https://bootda.my'});
  assert.equal(t.state.syncOutbox[0].origin,old.origin);assert.equal(t.sent.length,0);
- const result=await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'});
+ const result=await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'});
  assert.equal(result.migrated,1);assert.equal(t.sent.length,1);assert.equal(t.sent[0].batchId,old.id);assert.equal(t.sent[0].preserveStatus,true);
  assert.deepEqual(t.state.syncOutbox,[other]);
 });
 test('legacy batches stay queued if database identity is missing or different, or account approval is stale',async()=>{
  for(const database of [undefined,'https://other.supabase.co']){
-  const t=setup('https://boot-da.vercel.app');t.setDatabase(database);
+  const t=setup('https://bootda.my');t.setDatabase(database);
   const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];
-  await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'});
+  await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'});
   assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
  }
- const t=setup('https://boot-da.vercel.app');const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];t.setUser('user-b');
- assert.match((await t.send({type:'connectSync',origin:'https://boot-da.vercel.app',expectedUserId:'user-a'})).error,/변경/);
+ const t=setup('https://bootda.my');const old={id:randomUUID(),userId:'user-a',origin:'https://job-ledger-psi.vercel.app',records:[row]};t.state.syncOutbox=[old];t.setUser('user-b');
+ assert.match((await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'})).error,/변경/);
  assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
 });
 
@@ -143,4 +143,39 @@ test('account switching isolates approved records and leaves unowned records loc
  assert.equal((await t.send({type:'saveApproved',records:[row],storageKey:localRecordsKey(t.state.syncConnection)})).saved,true);
  assert.equal(t.sent[1].expectedUserId,'user-b');
  assert.equal(t.state.records.length,1);
+});
+
+test('previous Vercel domain: explicit production connection migrates only same-user legacy batches in the verified database',async()=>{
+ const t=setup('https://bootda.my');
+ const old={id:randomUUID(),userId:'user-a',origin:'https://boot-da.vercel.app',records:[row],preserveStatus:true};
+ const other={...old,id:randomUUID(),userId:'user-b'};
+ t.state.syncOutbox=[old,other];
+ await t.send({type:'checkSyncAccount',origin:'https://bootda.my'});
+ assert.equal(t.state.syncOutbox[0].origin,old.origin);assert.equal(t.sent.length,0);
+ const result=await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'});
+ assert.equal(result.migrated,1);assert.equal(t.sent.length,1);assert.equal(t.sent[0].batchId,old.id);assert.equal(t.sent[0].preserveStatus,true);
+ assert.deepEqual(t.state.syncOutbox,[other]);
+});
+test('previous Vercel domain: legacy batches stay queued if database identity is missing or different, or account approval is stale',async()=>{
+ for(const database of [undefined,'https://other.supabase.co']){
+  const t=setup('https://bootda.my');t.setDatabase(database);
+  const old={id:randomUUID(),userId:'user-a',origin:'https://boot-da.vercel.app',records:[row]};t.state.syncOutbox=[old];
+  await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'});
+  assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
+ }
+ const t=setup('https://bootda.my');const old={id:randomUUID(),userId:'user-a',origin:'https://boot-da.vercel.app',records:[row]};t.state.syncOutbox=[old];t.setUser('user-b');
+ assert.match((await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'})).error,/변경/);
+ assert.deepEqual(t.state.syncOutbox,[old]);assert.equal(t.sent.length,0);
+});
+
+test('domain migration preserves local records and destination edits without uploading them',async()=>{
+ const t=setup('https://bootda.my');
+ const oldKey=localRecordsKey({origin:'https://boot-da.vercel.app',userId:'user-a'});
+ const newKey=localRecordsKey({origin:'https://bootda.my',userId:'user-a'});
+ const otherKey=localRecordsKey({origin:'https://boot-da.vercel.app',userId:'user-b'});
+ const extra={...row,applicationId:'101'};
+ t.state[oldKey]=[row,extra];t.state[newKey]=[{...row,status:'accepted'}];t.state[otherKey]=[{...row,applicationId:'102'}];
+ await t.send({type:'connectSync',origin:'https://bootda.my',expectedUserId:'user-a'});
+ assert.deepEqual(t.state[newKey],[{...row,status:'accepted'},extra]);
+ assert.deepEqual(t.state[oldKey],[row,extra]);assert.equal(t.sent.length,0);
 });

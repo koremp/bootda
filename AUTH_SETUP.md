@@ -64,7 +64,7 @@ Supabase Authentication에서 Email 제공자와 이메일 인증 정책을 설�
 
 `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
 
-실제 사용자에게 메일을 보내려면 Supabase의 발송 제한과 SMTP 설정을 확인하세요. 이번 검증에서는 실제 사용자 생성이나 메일 발송은 하지 않았습니다.
+운영에서는 [Supabase SMTP 설정](https://supabase.com/dashboard/project/rqsibkflmxdsynxwqdvi/auth/smtp)에 발송 서비스의 SMTP 인증 정보와 검증된 발신 주소를 등록합니다. [Supabase 기본 발송 서비스](https://supabase.com/docs/guides/auth/auth-smtp)는 프로젝트 팀의 이메일 주소에만 발송하며 프로젝트당 시간당 2통으로 제한됩니다. SMTP를 설정한 뒤 [Auth 발송 한도](https://supabase.com/dashboard/project/rqsibkflmxdsynxwqdvi/auth/rate-limits)를 확인하고, 팀 외부 이메일로 회원가입하여 메일 수신과 인증 링크 완료까지 확인합니다.
 
 ## 확장 프로그램과 Next.js 연결
 
@@ -108,14 +108,14 @@ Google 로그인은 `queryParams: {scope: 'openid email'}`로 Supabase의 기본
 
 ## Vercel 운영 인증 URL 설정값
 
-운영 도메인: https://boot-da.vercel.app
+운영 도메인: https://bootda.my
 
 Supabase Authentication → URL Configuration에서 아래 값을 저장해야 합니다. 이 문서의 값은 설정 지침이며 원격 적용 여부를 보장하지 않습니다.
 
-- Site URL: `https://boot-da.vercel.app`
-- Redirect URLs에 `https://boot-da.vercel.app/auth/callback` 추가
-- token_hash 이메일 인증용 `https://boot-da.vercel.app/auth/confirm` 추가
-- 확장 로그인용 `https://boot-da.vercel.app/auth/extension/callback` 추가
+- Site URL: `https://bootda.my`
+- Redirect URLs에 `https://bootda.my/auth/callback` 추가
+- token_hash 이메일 인증용 `https://bootda.my/auth/confirm` 추가
+- 확장 로그인용 `https://bootda.my/auth/extension/callback` 추가
 - 기존 로컬 개발 Redirect URLs는 유지
 
 Google 로그인 후 `job-ledger-psi.vercel.app`으로 이동한다면 위 Site URL과 Redirect URLs를 확인하세요. 앱은 현재 접속 주소를 `redirectTo`로 전달하므로, 앱 코드 변경만으로 Supabase의 이전 기본 주소를 갱신할 수는 없습니다. 이 설정은 Supabase 대시보드에서 별도로 저장해야 합니다.
@@ -123,3 +123,12 @@ Google 로그인 후 `job-ledger-psi.vercel.app`으로 이동한다면 위 Site 
 확장 v1.8.0부터 팝업의 **Google로 로그인하고 동기화 연결**을 사용합니다. Chrome 인증 창에서 Google 로그인 후 창이 자동으로 닫히고 계정이 연결됩니다. 웹앱 탭은 필요하지 않습니다. 확장에는 Supabase 토큰을 전달하거나 저장하지 않으며, 서버에서 PKCE 코드를 교환하고 웹앱 쿠키로 계정을 검증합니다. 로컬 검증 시 해당 로컬 주소의 `/auth/extension/callback`도 Redirect URLs에 추가하세요.
 
 Google·Kakao 제공자 콘솔의 Redirect URI는 기존 Supabase `/auth/v1/callback` 주소를 유지합니다.
+
+
+## bootda.my 전환 확인
+
+- Supabase Authentication → URL Configuration: Site URL을 `https://bootda.my`로 설정하고 위 세 콜백 URL을 Redirect URLs에 등록합니다.
+- Google OAuth 클라이언트의 Authorized redirect URIs는 기존 Supabase `/auth/v1/callback` 주소를 유지합니다. Google Auth Platform의 홈페이지·개인정보처리방침 URL과 승인된 도메인은 `bootda.my` 기준으로 갱신합니다. JavaScript origins를 등록해 사용 중이면 `https://bootda.my`도 추가합니다.
+- 이메일 템플릿에 이전 웹앱 주소가 하드코딩되어 있는지 확인합니다. 도메인이 달라져 기존 웹 로그인 쿠키가 공유되지 않으므로 새 주소에서 다시 로그인합니다.
+- Vercel에서 `bootda.my`의 HTTPS 연결을 확인합니다. 이전 주소의 리디렉션은 새 확장 버전 배포와 로그인 검증 후 설정합니다.
+- Chrome 웹 스토어의 홈페이지·개인정보처리방침 URL을 갱신하고 확장 1.11.30을 배포합니다. 로컬 확장은 새로고침 후 계정을 다시 연결합니다.

@@ -2,7 +2,7 @@
 
 취업 지원 내역을 모아 관리하는 Next.js 웹앱과 Chrome 확장 프로그램입니다. 지원 기록은 로그인한 계정의 Supabase DB에 저장하며, 확장에서 미리보고 승인한 기록을 웹앱에 동기화합니다.
 
-운영 주소: https://boot-da.vercel.app
+운영 주소: https://bootda.my
 
 ## 주요 기능
 
@@ -42,6 +42,19 @@ pnpm dev
 pnpm build
 pnpm start
 ```
+
+### 웹 문의 발송 설정
+
+`/contact` 양식은 운영팀 주소 `boot.da.good.job@gmail.com`으로 이메일을 보냅니다. 로컬에서는 `.env.local`에, 운영에서는 Vercel 프로젝트 환경 변수에 아래 값을 설정하세요.
+
+| 변수 | 값 |
+| --- | --- |
+| `RESEND_API_KEY` | [Resend](https://resend.com/docs/api-reference/emails/send-email) 발송 권한 API 키 |
+| `CONTACT_FROM_EMAIL` | [Resend에서 검증한 도메인](https://resend.com/docs/dashboard/domains/introduction)의 발신 주소 |
+| `CONTACT_TURNSTILE_SITE_KEY` | 배포 호스트를 허용한 [Cloudflare Turnstile 위젯](https://developers.cloudflare.com/turnstile/get-started/)의 사이트 키 |
+| `CONTACT_TURNSTILE_SECRET_KEY` | 같은 위젯의 서버 검증 비밀 키 |
+
+운영 환경 변수 설정 후 다시 배포하세요. 답변받을 이메일을 입력한 문의에는 해당 주소가 회신 주소로 설정됩니다. 배포 후 문의 양식에서 발송하고 운영팀 받은편지함에서 수신을 확인하세요.
 
 ## Chrome 확장
 

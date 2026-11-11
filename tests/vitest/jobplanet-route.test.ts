@@ -18,10 +18,10 @@ beforeEach(() => {
   mocks.resolve.mockResolvedValue({ state: "blocked" });
 });
 function request(
-  origin = "https://boot-da.vercel.app",
+  origin = "https://bootda.my",
   body = { company: "샘플" },
 ) {
-  return new Request("https://boot-da.vercel.app/api/jobplanet", {
+  return new Request("https://bootda.my/api/jobplanet", {
     method: "POST",
     headers: {
       Origin: origin,
@@ -53,10 +53,10 @@ it("throttles repeated queries for the same user and keeps blocked separate from
 it("validates malformed request bodies without external calls", async () => {
   const { POST } = await import("@/app/api/jobplanet/route");
   const response = await POST(
-    new Request("https://boot-da.vercel.app/api/jobplanet", {
+    new Request("https://bootda.my/api/jobplanet", {
       method: "POST",
       headers: {
-        Origin: "https://boot-da.vercel.app",
+        Origin: "https://bootda.my",
         "Content-Type": "application/json",
         "X-Boot-Da": "1",
       },

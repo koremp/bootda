@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, TriangleAlert } from "lucide-react";
+import { AlertDialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 
 type CollectionResponse = {
@@ -33,9 +34,15 @@ export function collectionRequest(
       () =>
         finish(
           undefined,
-          "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
+          input.type === "applicationCollectionPing"
+            ? "붙다 확장 프로그램에 연결할 수 없습니다. 설치되어 있다면 Chrome에서 확장이 켜져 있는지 확인해주세요."
+            : "확장 응답이 없습니다. 붙다 확장 v1.11.10 이상을 설치·활성화하고 이 페이지를 새로고침해주세요.",
         ),
-      input.type === "startApplicationCollection" ? 30000 : 15000,
+      input.type === "applicationCollectionPing"
+        ? 3000
+        : input.type === "startApplicationCollection"
+          ? 30000
+          : 15000,
     );
     function finish(response?: CollectionResponse, error?: string) {
       clearTimeout(timer);
@@ -113,6 +120,8 @@ export function ApplicationCollection({
   const [job, setJob] = useState<CollectionJob | null>(null);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [showExtensionSetup, setShowExtensionSetup] = useState(false);
+  const collectionButton = useRef<HTMLButtonElement | null>(null);
   const progressPanel = useRef<HTMLDivElement | null>(null);
   const controller = useRef<AbortController | null>(null);
   const stopped = useRef(false);
@@ -147,8 +156,12 @@ export function ApplicationCollection({
     ? Math.floor((batch.completed / batch.total) * 100)
     : 0;
 
-  async function start(selected: readonly (readonly [string, string])[]) {
+  async function start(
+    selected: readonly (readonly [string, string])[],
+    trigger: HTMLButtonElement,
+  ) {
     if (controller.current && !controller.current.signal.aborted) return;
+    collectionButton.current = trigger;
     const active = new AbortController();
     controller.current = active;
     stopped.current = false;
@@ -170,6 +183,8 @@ export function ApplicationCollection({
       updatedAt: startedAt,
     });
     setFailed(false);
+    setShowExtensionSetup(false);
+    let extensionReady = false;
     let uploadedCount = 0;
     let overlapCount = 0;
     let stopReason = "";
@@ -190,6 +205,7 @@ export function ApplicationCollection({
         throw Error(
           "자동 수집·업로드를 사용하려면 붙다 확장 1.11.10 이상으로 업데이트하고 새로고침해주세요.",
         );
+      extensionReady = true;
       const incremental = capability.incremental === true;
       for (const [platform, label] of selected) {
         if (active.signal.aborted || stopped.current) break;
@@ -348,6 +364,7 @@ export function ApplicationCollection({
     } catch (error) {
       if (!active.signal.aborted) {
         setFailed(true);
+        setShowExtensionSetup(!extensionReady && !stopped.current);
         setMessage(error instanceof Error ? error.message : String(error));
       }
     } finally {
@@ -420,7 +437,7 @@ export function ApplicationCollection({
         <Button
           size="sm"
           disabled={disabled || busy}
-          onClick={() => void start(platforms)}
+          onClick={(event) => void start(platforms, event.currentTarget)}
         >
           {busy ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -435,7 +452,9 @@ export function ApplicationCollection({
             variant="outline"
             size="sm"
             disabled={disabled || busy}
-            onClick={() => void start([[platform, label]])}
+            onClick={(event) =>
+              void start([[platform, label]], event.currentTarget)
+            }
           >
             {job?.label === label ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -451,7 +470,58 @@ export function ApplicationCollection({
         백그라운드에서 수집하고 계정에 자동 업로드합니다. 전체 수집은 원티드 →
         잡코리아 → 사람인 순서로 진행합니다.
       </p>
-      {(busy || Object.keys(platformStates).length > 0) && (
+      <AlertDialog.Root
+        open={showExtensionSetup}
+        onOpenChange={(open) => {
+          if (open) return;
+          setShowExtensionSetup(false);
+          setPlatformStates({});
+          setMessage("");
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
+          <AlertDialog.Content
+            className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border bg-background p-6 text-foreground shadow-xl"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              collectionButton.current?.focus();
+            }}
+          >
+            <div className="mb-4 inline-flex rounded-full bg-amber-500/15 p-3 text-amber-700 dark:text-amber-300">
+              <TriangleAlert aria-hidden="true" className="size-6" />
+            </div>
+            <AlertDialog.Title className="text-lg font-semibold">
+              붙다 확장 프로그램이 필요합니다
+            </AlertDialog.Title>
+            <AlertDialog.Description asChild>
+              <div className="mt-2 space-y-2 text-sm leading-relaxed text-muted-foreground">
+                <p>{message}</p>
+                <p>
+                  설치한 뒤 이 페이지를 새로고침하고 다시 수집해주세요.
+                  확장에 저장한 기록도 동기화하려면 확장의 ‘웹앱 계정 연결
+                  설정’에서 붙다 계정을 연결하세요.
+                </p>
+              </div>
+            </AlertDialog.Description>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <AlertDialog.Cancel asChild>
+                <Button variant="outline">닫기</Button>
+              </AlertDialog.Cancel>
+              <Button asChild>
+                <a
+                  href="https://chromewebstore.google.com/detail/dohejenhfphmhngnlcjbjigbgfpodglj"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Chrome 웹 스토어에서 설치하기
+                </a>
+              </Button>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+      {!showExtensionSetup && (busy || Object.keys(platformStates).length > 0) && (
         <div
           ref={progressPanel}
           aria-label="플랫폼별 수집 및 업로드 진행 상황"
@@ -644,7 +714,7 @@ export function ApplicationCollection({
           </ul>
         </div>
       )}
-      {message && (
+      {message && !showExtensionSetup && (
         <p
           role={failed ? "alert" : "status"}
           className="text-sm text-muted-foreground"

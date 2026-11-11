@@ -55,7 +55,7 @@ localhost를 사용한다면 웹앱 주소와 연결 페이지의 주소 선택�
 
 확장은 Google/Kakao/Supabase 토큰을 저장하거나 받지 않습니다. 허용된 웹앱 탭에서 같은 출처의 `/api/applications` 요청을 실행해 웹앱 로그인 쿠키를 사용합니다. 서버는 `getUser()`로 사용자를 검증하고 승인 당시 계정 ID와 비교합니다. 교차 출처 요청은 거절하며 모든 API 응답은 캐시하지 않습니다. DB 함수는 SECURITY INVOKER로 실행되어 RLS를 따릅니다. service_role 키는 사용하지 않습니다.
 
-허용된 웹앱 주소는 운영용 `https://boot-da.vercel.app`과 개발용 `http://127.0.0.1:3000`, `http://localhost:3000`입니다. 다른 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
+허용된 웹앱 주소는 운영용 `https://bootda.my`과 개발용 `http://127.0.0.1:3000`, `http://localhost:3000`입니다. 다른 배포 도메인을 사용하려면 `extension/background.js`의 `syncOrigins`, `extension/manifest.json`의 host_permissions, `extension/popup.html`의 주소 선택지를 실제 HTTPS 주소로 함께 바꾸고 재로드하세요. 임의 주소나 전체 웹사이트 권한은 열지 않습니다.
 
 ## 기존 웹앱 데이터 이전
 
@@ -72,7 +72,7 @@ localhost를 사용한다면 웹앱 주소와 연결 페이지의 주소 선택�
 
 ## 운영 도메인과 이전 주소의 대기 기록
 
-- 운영 웹앱: https://boot-da.vercel.app
+- 운영 웹앱: https://bootda.my
 - `extension` 폴더를 로드한 Chrome 확장을 새로고침하고 운영 웹앱에서 로그인합니다.
 - 팝업의 **계정 연결 관리**를 엽니다. 연결 페이지에서 **붙다 · 운영** 선택 → **웹앱 열기** → 로그인 → **로그인 계정 확인** → **확인한 계정 연결** 순서로 진행합니다. 기존 로컬 연결은 자동 변경하지 않습니다.
 - 운영 HTTPS 주소만 추가 허용하며 기존 로컬 개발 주소도 유지합니다.
@@ -102,6 +102,6 @@ localhost를 사용한다면 웹앱 주소와 연결 페이지의 주소 선택�
 
 ## 이전 운영 주소의 전송 대기 기록
 
-이전 주소 `https://job-ledger-psi.vercel.app`의 대기 기록은 새 운영 주소에서 **확인한 계정 연결**을 누를 때만 이전합니다. 서버가 확인한 계정 ID가 배치 소유자와 같고, 서버의 DB 주소가 기존 프로젝트와 일치해야 합니다. 배치 ID와 기록·상태 보존 설정은 유지해 재전송 중복을 방지합니다.
+이전 주소 `https://boot-da.vercel.app` 및 `https://job-ledger-psi.vercel.app`의 대기 기록은 새 운영 주소에서 **확인한 계정 연결**을 누를 때만 이전합니다. 서버가 확인한 계정 ID가 배치 소유자와 같고, 서버의 DB 주소가 기존 프로젝트와 일치해야 합니다. 배치 ID와 기록·상태 보존 설정은 유지해 재전송 중복을 방지합니다.
 
 다른 계정·다른 DB이거나 DB 식별 정보가 없는 구버전 서버이면 대기 기록은 원래 주소에 보존하며 전송하지 않습니다. 최신 웹앱 배포 후 확장과 웹앱을 새로고침하고 원래 계정으로 다시 연결하세요. 다른 계정의 대기 기록은 자동 이전하지 않습니다.

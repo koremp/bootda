@@ -11,17 +11,19 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Mail, MessageSquare, UserRound } from "lucide-react";
 import DeleteAccountDialog from "./delete-account-dialog";
 import EditAccountDialog from "./edit-account-dialog";
 import { createClient } from "../lib/supabase/client";
 export default function AccountControls({
   email,
   userId,
+  feedbackFormUrl,
   canChangePassword = false,
 }: {
   email: string;
   userId: string;
+  feedbackFormUrl?: string;
   canChangePassword?: boolean;
 }) {
   const [error, setError] = useState(""),
@@ -62,10 +64,10 @@ export default function AccountControls({
   return (
     <>
       <div className="workspace-width border-b bg-white">
-        <div className="mx-auto flex h-[72px] max-w-[1920px] items-center justify-between gap-3 px-5 md:px-10">
+        <div className="page-shell flex h-[72px] items-center justify-between gap-3">
           <Brand />
           <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className="max-[360px]:hidden">
               <Link href="/intro">서비스 소개</Link>
             </Button>
             <DropdownMenu>
@@ -89,6 +91,20 @@ export default function AccountControls({
                   <UserRound />
                   회원정보 수정
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/contact">
+                    <Mail />
+                    문의하기
+                  </Link>
+                </DropdownMenuItem>
+                {feedbackFormUrl && (
+                  <DropdownMenuItem asChild>
+                    <a href={feedbackFormUrl} target="_blank" rel="noopener noreferrer">
+                      <MessageSquare aria-hidden="true" />
+                      버그·개선 제보 ↗
+                    </a>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => void logout()}>
                   <LogOut />
                   로그아웃

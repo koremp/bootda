@@ -14,6 +14,7 @@ export default async function Page({ board = false }: { board?: boolean }) {
       <AccountControls
         email={data.user.email || "로그인됨"}
         userId={data.user.id}
+        feedbackFormUrl={process.env.FEEDBACK_FORM_URL?.trim()}
         canChangePassword={
           data.user.identities?.some(
             (identity) => identity.provider === "email",

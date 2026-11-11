@@ -21,7 +21,7 @@ try {
       runtime: { getManifest: () => ({ version: 'layout-check' }) },
       storage: {
         local: { get: async () => ({
-          syncConnection: { userId: 'test', email: 'very-long-account-name-for-layout-check@example.test', origin: 'https://boot-da.vercel.app' },
+          syncConnection: { userId: 'test', email: 'very-long-account-name-for-layout-check@example.test', origin: 'https://bootda.my' },
           syncOutbox: [],
         }), set: async () => {} },
         session: { get: async () => ({}) },

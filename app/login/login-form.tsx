@@ -61,6 +61,14 @@ export default function LoginForm({
             emailRedirectTo: window.location.origin + "/auth/callback",
           },
         });
+        if (error?.code === "over_email_send_rate_limit") {
+          setMessage("인증 메일 발송 한도에 도달했습니다. 잠시 후 다시 시도해주세요.");
+          return;
+        }
+        if (error?.code === "email_address_invalid") {
+          setMessage("가입에 사용할 수 없는 이메일 주소입니다. 메일을 받을 수 있는 다른 주소를 입력해주세요.");
+          return;
+        }
         if (error) throw error;
         if (!data.session) {
           setMessage(

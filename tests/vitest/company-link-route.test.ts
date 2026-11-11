@@ -76,8 +76,8 @@ beforeEach(() => {
     ],
   });
 });
-function request(body: any, origin = "https://boot-da.vercel.app") {
-  return new Request("https://boot-da.vercel.app/api/company-link", {
+function request(body: any, origin = "https://bootda.my") {
+  return new Request("https://bootda.my/api/company-link", {
     method: "POST",
     headers: {
       Origin: origin,

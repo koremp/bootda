@@ -20,8 +20,8 @@ export default async function LoginPage({
   }
   const params = await searchParams;
   return (
-    <main className="min-h-svh p-5 md:p-8">
-      <div className="mx-auto max-w-[1440px]">
+    <main className="min-h-svh py-5 md:py-8">
+      <div className="page-shell">
         <div className="flex items-center justify-between gap-4">
           <Brand />
           <Link href="/intro" className="text-xs text-muted-foreground underline-offset-4 hover:underline">붙다는 어떤 서비스인가요? ↗</Link>
@@ -159,6 +159,12 @@ export default async function LoginPage({
               className="rounded-sm px-1 py-2 font-semibold underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               개인정보 처리방침
+            </Link>
+            <Link
+              href="/contact"
+              className="rounded-sm px-1 py-2 underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              문의하기
             </Link>
           </nav>
           <span className="text-[10px]">

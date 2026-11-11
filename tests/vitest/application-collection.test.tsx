@@ -190,12 +190,19 @@ it("requires the updated extension before opening any collection tabs", async ()
       onUploaded={vi.fn()}
     />,
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "전체 플랫폼 수집·업로드하기" }),
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("1.11.10"),
-  );
+  const collect = screen.getByRole("button", {
+    name: "전체 플랫폼 수집·업로드하기",
+  });
+  fireEvent.click(collect);
+  const dialog = await screen.findByRole("alertdialog", {
+    name: "붙다 확장 프로그램이 필요합니다",
+  });
+  expect(dialog).toHaveTextContent("1.11.10");
+  expect(screen.getByRole("link", { name: "Chrome 웹 스토어에서 설치하기" }))
+    .toHaveAttribute("href", expect.stringContaining("chromewebstore.google.com"));
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(collect).toHaveFocus());
   expect(send).toHaveBeenCalledTimes(1);
 });
 
