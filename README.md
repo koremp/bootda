@@ -2,7 +2,7 @@
 
 취업 지원 내역을 모아 관리하는 Next.js 웹앱과 Chrome 확장 프로그램입니다. 지원 기록은 로그인한 계정의 Supabase DB에 저장하며, 확장에서 미리보고 승인한 기록을 웹앱에 동기화합니다.
 
-운영 주소: https://boot-da.vercel.app
+운영 주소: https://bootda.my
 
 ## 주요 기능
 
@@ -47,7 +47,7 @@ pnpm start
 
 [Formspree에서 문의 폼을 만들고](https://help.formspree.io/articles/building-your-form/building-an-html-form) 인증된 운영팀 주소 `boot.da.good.job@gmail.com`을 **Target Email**로 지정하세요. **Integration** 탭의 폼 주소에서 `/f/` 뒤에 있는 ID만 복사하고, Vercel 프로젝트의 **Production** 환경 변수 `CONTACT_FORMSPREE_FORM_ID`에 등록하세요.
 
-운영용 폼의 [Restrict to Domain](https://help.formspree.io/articles/form-and-project-settings/restrict-to-domain/)을 `boot-da.vercel.app`으로 설정하면 다른 호스트의 제출은 스팸으로 분류됩니다. 웹앱의 문의 제출은 [Vercel BotID Basic](https://vercel.com/docs/botid)으로 검증합니다.
+운영용 폼의 [Restrict to Domain](https://help.formspree.io/articles/form-and-project-settings/restrict-to-domain/)을 `bootda.my`으로 설정하면 다른 호스트의 제출은 스팸으로 분류됩니다. 웹앱의 문의 제출은 [Vercel BotID Basic](https://vercel.com/docs/botid)으로 검증합니다.
 
 새 운영 배포의 `/contact`에서 테스트 문의를 보내 운영팀 Gmail의 수신을 확인하세요. 답변받을 이메일을 입력하면 해당 주소가 회신 주소로 설정됩니다.
 

@@ -28,11 +28,11 @@ test('API write guard blocks cross-origin requests and oversized streaming bodie
 });
 
 test('legacy clients retain write access only with same-origin JSON requests',()=>{
- const request=(origin,header='1',type='application/json')=>new Request('https://boot-da.vercel.app/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,'X-Job-Ledger':header},body:'{}'});
- assert.equal(validWriteOrigin(request('https://boot-da.vercel.app')),true);
+ const request=(origin,header='1',type='application/json')=>new Request('https://bootda.my/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':type,'X-Job-Ledger':header},body:'{}'});
+ assert.equal(validWriteOrigin(request('https://bootda.my')),true);
  assert.equal(validWriteOrigin(request('https://evil.example')),false);
- assert.equal(validWriteOrigin(request('https://boot-da.vercel.app.evil.example')),false);
- assert.equal(validWriteOrigin(request('https://boot-da.vercel.app','0')),false);
- assert.equal(validWriteOrigin(request('https://boot-da.vercel.app','1','text/plain')),false);
- assert.equal(validWriteOrigin(new Request('https://boot-da.vercel.app/api/applications',{headers:{Origin:'https://boot-da.vercel.app','Content-Type':'application/json'}})),false);
+ assert.equal(validWriteOrigin(request('https://bootda.my.evil.example')),false);
+ assert.equal(validWriteOrigin(request('https://bootda.my','0')),false);
+ assert.equal(validWriteOrigin(request('https://bootda.my','1','text/plain')),false);
+ assert.equal(validWriteOrigin(new Request('https://bootda.my/api/applications',{headers:{Origin:'https://bootda.my','Content-Type':'application/json'}})),false);
 });

@@ -8,7 +8,7 @@ const pretendard = localFont({
   variable: "--font-pretendard",
 });
 export const metadata: Metadata = {
-  metadataBase: new URL("https://boot-da.vercel.app"),
+  metadataBase: new URL("https://bootda.my"),
   title: "붙다 · BootDa",
   description: "지원부터 합격까지, 나의 커리어를 차곡차곡.",
   verification: {
