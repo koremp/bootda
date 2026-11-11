@@ -43,13 +43,11 @@ pnpm build
 pnpm start
 ```
 
-### 웹 문의 발송 설정
+### 문의하기 Google Forms 설정
 
-[Formspree에서 문의 폼을 만들고](https://help.formspree.io/articles/building-your-form/building-an-html-form) 인증된 운영팀 주소 `boot.da.good.job@gmail.com`을 **Target Email**로 지정하세요. **Integration** 탭의 폼 주소에서 `/f/` 뒤에 있는 ID만 복사하고, Vercel 프로젝트의 **Production** 환경 변수 `CONTACT_FORMSPREE_FORM_ID`에 등록하세요.
+문의 버튼은 `NEXT_PUBLIC_CONTACT_FORM_URL`에 지정한 Google Forms 응답자 링크를 새 탭으로 엽니다 (`rel="noopener noreferrer"`). `.env.example`에 실제 응답자 URL이 들어 있습니다. 로컬에서는 `.env.local`에, 운영에서는 Vercel 프로젝트 환경 변수에 같은 값을 설정하세요. 편집용 `/edit` 링크 대신 `/viewform` 응답자 링크를 사용하세요.
 
-운영용 폼의 [Restrict to Domain](https://help.formspree.io/articles/form-and-project-settings/restrict-to-domain/)을 `bootda.my`으로 설정하면 다른 호스트의 제출은 스팸으로 분류됩니다. 웹앱의 문의 제출은 [Vercel BotID Basic](https://vercel.com/docs/botid)으로 검증합니다.
-
-새 운영 배포의 `/contact`에서 테스트 문의를 보내 운영팀 Gmail의 수신을 확인하세요. 답변받을 이메일을 입력하면 해당 주소가 회신 주소로 설정됩니다.
+`NEXT_PUBLIC_` 값은 빌드 시 고정되므로 변경 후 다시 빌드하고 배포해야 합니다. 값이 없으면 `/contact`에서 문의 폼 미설정 안내와 운영팀 이메일을 표시합니다. 기존 `/contact` 방문자도 설정된 Google Forms 링크를 열 수 있습니다. 기존 이메일 발송 API와 양식 코드는 보존하지만 문의 화면에서는 사용하지 않습니다.
 
 ## Chrome 확장
 
