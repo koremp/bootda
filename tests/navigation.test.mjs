@@ -15,7 +15,7 @@ function setup(jobkorea=false,wanted=false){
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
 test('installation reconnects only approved web-app tabs and tolerates closed tabs',async()=>{
  const t=setup(),injected=[];
- t.chrome.tabs.query=async()=>[{id:7,url:'https://boot-da.vercel.app/'},{id:8,url:'http://localhost:3000/'},{id:9,url:'https://evil.test/'},{id:10,url:'https://boot-da.vercel.app.evil.test/'},{id:11,url:'https://www.jobplanet.co.kr/search'}];
+ t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'},{id:8,url:'http://localhost:3000/'},{id:9,url:'https://evil.test/'},{id:10,url:'https://bootda.my.evil.test/'},{id:11,url:'https://www.jobplanet.co.kr/search'}];
  t.chrome.scripting.executeScript=async request=>{injected.push(request);if(request.target.tabId===7)throw Error('tab closed');};
  await t.listeners.installed();
  assert.deepEqual(injected.map(request=>request.target.tabId),[7,8]);
