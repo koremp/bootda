@@ -169,7 +169,7 @@ chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='syncRetry')syncSerial
 
 // Auth tokens stay in app cookies. New connections use host-permitted requests;
 // legacy connections retain their same-origin web-app tab transport.
-const syncOrigins=['https://boot-da.vercel.app','http://127.0.0.1:3000','http://localhost:3000'];
+const syncOrigins=['https://bootda.my','http://127.0.0.1:3000','http://localhost:3000'];
 // Manifest scripts do not reconnect tabs that were open before an update.
 chrome.runtime.onInstalled?.addListener(async () => {
  const tabs=await chrome.tabs.query({url:syncOrigins.map(origin=>origin+'/*')});
@@ -354,11 +354,20 @@ async function handleSyncMessage(message){
   // Only an explicit connection to the same verified production DB may rebind
   // previously approved batches. Keep batch IDs for server-side idempotency.
   let migrated=0;
-  if(message.origin==='https://boot-da.vercel.app'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
+  if(message.origin==='https://bootda.my'&&account.databaseUrl==='https://rqsibkflmxdsynxwqdvi.supabase.co'){
+   const destinationKey=localRecordsKey({origin:message.origin,userId:account.userId});
+   const legacyKeys=['https://boot-da.vercel.app','https://job-ledger-psi.vercel.app'].map(origin=>localRecordsKey({origin,userId:account.userId}));
+   const stored=await chrome.storage.local.get([destinationKey,...legacyKeys]);
+   const currentRecords=stored[destinationKey]||[];
+   if(!Array.isArray(currentRecords)||legacyKeys.some(key=>stored[key]!==undefined&&!Array.isArray(stored[key])))throw Error('Invalid local records; reconnect after restoring the data.');
+   // Keep destination edits on conflicts and retain the old copies as a backup.
+   const combined=new Map(currentRecords.map(row=>[key(row),row]));
+   for(const legacyKey of legacyKeys)for(const row of stored[legacyKey]||[])if(!combined.has(key(row)))combined.set(key(row),row);
+   await chrome.storage.local.set({[destinationKey]:[...combined.values()]});
    const {syncOutbox:jobs=[]}=await chrome.storage.local.get('syncOutbox');
    if(!Array.isArray(jobs))throw Error('전송 대기 목록을 확인해주세요.');
    const updated=jobs.map(job=>{
-    if(job.origin!=='https://job-ledger-psi.vercel.app'||job.userId!==account.userId)return job;
+    if(!['https://boot-da.vercel.app','https://job-ledger-psi.vercel.app'].includes(job.origin)||job.userId!==account.userId)return job;
     migrated++;return {...job,origin:message.origin};
    });
    if(migrated)await chrome.storage.local.set({syncOutbox:updated});
