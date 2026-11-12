@@ -22,6 +22,9 @@ function serial(work){const result=queue.then(work);queue=result.catch(()=>{});r
 async function save(job){
  if(job.stopAtOverlap&&['done','stopped'].includes(job.status))await syncSerial(()=>rememberCollectedRecords(job));
  await chrome.storage.session.set({[jobKey]:job});
+ if(job.ownsTab&&['done','stopped'].includes(job.status)){
+  try{await chrome.tabs.remove(job.tabId);}catch{}
+ }
  if(job.batchId&&['done','error','stopped'].includes(job.status))
   serial(()=>advancePlatformBatch(job)).catch(error=>finishPlatformBatch(error));
 }
@@ -68,13 +71,24 @@ async function kickNavigation(kick){
  const tab=await chrome.tabs.update(kick.tabId,{url:kick.url});
  if(tab?.status==='complete'&&tab.url===kick.url)await collect(kick.tabId);
 }
+async function createCollectionTab(options){
+ const tab=await chrome.tabs.create(options);
+ try{
+  const groupId=await chrome.tabs.group({tabIds:[tab.id]});
+  await chrome.tabGroups.update(groupId,{title:'붙다 채용공고 수집중...',color:'green',collapsed:false});
+  return {...tab,groupId};
+ }catch(error){
+  try{await chrome.tabs.remove(tab.id);}catch{}
+  throw Error('수집 탭 그룹을 만들지 못했습니다. 확장을 새로고침하고 권한을 확인해주세요. '+(error.message||String(error)));
+ }
+}
 async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(activeCollectionStates.includes(job?.status))await save({...job,status:'error',error:error.message||String(error),records:[],detailProgress:null});}
 async function stopCollection(job){
  const stopReason=job.status==='awaitingOverlapDecision'?'기존 지원이력과 겹치는 항목을 발견해 사용자가 수집을 중지했습니다. 이 플랫폼에서 이번에 확인한 새 이력은 업로드하지 않았습니다.':undefined;
  const records=job.stopAtOverlap?distinctRecords([...job.records,...(job.partialRecords||[])]):[];
  await chrome.storage.session.set({[jobKey]:{...job,status:'stopping'}});
  await save({...job,status:'stopped',stopReason,records,partialRecords:[],detailProgress:null,updatedAt:Date.now()});
- if(job.webapp?.autoUpload){try{await chrome.tabs.remove(job.tabId);}catch{}}
+ if(job.webapp?.autoUpload&&!job.ownsTab){try{await chrome.tabs.remove(job.tabId);}catch{}}
  if(stopReason&&job.webapp){
   try{
    const tab=await chrome.tabs.update(job.webapp.tabId,{active:true});
@@ -301,12 +315,12 @@ async function startPopupPlatform(platform,batch){
  const seenIds=platformRecords.map(row=>clean(row.applicationId)).filter(Boolean);
  const seenFallbackKeys=platformRecords.filter(row=>!clean(row.applicationId)).map(row=>key({...row,applicationId:''}));
  const url=applicationPages[platform];
- const tab=await chrome.tabs.create({url,active:false});
+ const tab=await createCollectionTab({url,active:false});
  if(batch){
   const {platformBatch:current}=await chrome.storage.session.get('platformBatch');
   if(current?.id!==batch.id||current.status!=='running'){try{await chrome.tabs.remove(tab.id);}catch{}return {ok:true};}
  }
- await save({status:'running',platform,tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],stopAtOverlap:true,collectionStorageKey,existingIds,existingFallbackKeys,seenIds,seenFallbackKeys,...(batch?{batchId:batch.id,batchIndex:batch.index}:{}),updatedAt:Date.now()});
+ await save({status:'running',platform,tabId:tab.id,ownsTab:true,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],stopAtOverlap:true,collectionStorageKey,existingIds,existingFallbackKeys,seenIds,seenFallbackKeys,...(batch?{batchId:batch.id,batchIndex:batch.index}:{}),updatedAt:Date.now()});
  await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
  return {ok:true,kick:{tabId:tab.id,url,currentUrl:tab.status==='complete'?url:''}};
 }
@@ -326,8 +340,8 @@ async function handleApplicationCollection(message,sender){
   if(typeof message.requestId!=='string'||!message.requestId||(autoUpload&&!/^[0-9a-f-]{36}$/i.test(message.requestId)))throw Error('웹앱을 새로고침해주세요.');
   const existingIds=incremental?[...new Set(account.records.filter(row=>row.source===message.platform).map(row=>clean(row.applicationId)).filter(Boolean))]:null;
   const url=applicationPages[message.platform];
-  const tab=await chrome.tabs.create({url,active:!autoUpload});
-  await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],existingIds,overlapIds:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload}});
+  const tab=await createCollectionTab({url,active:!autoUpload});
+  await save({status:'running',tabId:tab.id,ownsTab:true,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],existingIds,overlapIds:[],updatedAt:Date.now(),webapp:{origin,tabId:sender.tab.id,userId:account.userId,requestId:message.requestId,autoUpload}});
   await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
   if(tab.status==='complete')serial(()=>collect(tab.id)).catch(error=>serial(()=>fail(error)));
   return {ok:true,autoUpload};
@@ -355,7 +369,7 @@ async function uploadCollectedApplications(job){
    if(result.userId!==job.webapp.userId)throw Error('업로드 계정을 확인하지 못했습니다.');
   }
   await save({...job,status:'done',uploaded:true,updatedAt:Date.now()});
-  try{await chrome.tabs.remove(job.tabId);}catch{}
+  if(!job.ownsTab){try{await chrome.tabs.remove(job.tabId);}catch{}}
  }catch(error){
   const uploadFailures=(job.uploadFailures||0)+1;
   const retry=error.retryable===true&&uploadFailures<3;

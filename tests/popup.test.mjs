@@ -3,12 +3,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
-import {preview,merge,key} from '../shared/core.mjs';
+import {preview,merge,key,toCSV} from '../shared/core.mjs';
 const popupCode=readFileSync(new URL('../extension/popup.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,'');
 const extractCode=readFileSync(new URL('../extension/extract.js',import.meta.url),'utf8');
 function setup(results,{storage={},tabs=[{id:1}]}={}){
  const w=new JSDOM(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8'),{url:'https://extension.test',runScripts:'outside-only'}).window;
- w.localRecordsKey=localRecordsKey;w.collectedRecordsKey=collectedRecordsKey;w.partialCollectedRecordsKey=partialCollectedRecordsKey;w.preview=preview;w.merge=merge;w.key=key;w.eval(extractCode);let writes=0;
+ w.localRecordsKey=localRecordsKey;w.collectedRecordsKey=collectedRecordsKey;w.partialCollectedRecordsKey=partialCollectedRecordsKey;w.preview=preview;w.merge=merge;w.key=key;w.toCSV=toCSV;w.eval(extractCode);let writes=0;
  w.chrome={runtime:{getManifest:()=>({version:'1.1.1'})},tabs:{query:async()=>tabs},scripting:{executeScript:async params=>typeof results==='function'?results(params):results},storage:{local:{get:async()=>storage,set:async()=>{writes++;}}}};
  w.eval(popupCode);return {w,writes:()=>writes};
 }
@@ -69,6 +69,19 @@ test('collected records can be restored for approval after session progress is g
  await w.eval('refreshNavigation()');
  assert.match(w.document.getElementById('preview').textContent,/복원회사/);
  assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
+});
+test('CSV download includes stopped results, preserves saved edits, and excludes other accounts',async()=>{
+ const row={source:'saramin',applicationId:'a',company:'=회사',position:'개발',notes:'기존 메모'};
+ const stopped={...row,applicationId:'b',company:'중지 전 수집',notes:'미저장'};
+ const {w}=setup([],{storage:{records:[row],[collectedRecordsKey('records')]:[{...row,notes:'수집 원본'},stopped],[collectedRecordsKey('records:other-account')]:[{...row,company:'다른 계정 회사'}]}});
+ let blob,filename;
+ w.Blob=Blob;w.URL.createObjectURL=value=>{blob=value;return 'blob:csv-test';};w.URL.revokeObjectURL=()=>{};
+ w.HTMLAnchorElement.prototype.click=function(){filename=this.download;};
+ await w.document.getElementById('exportCsv').onclick();
+ assert.equal(filename,'applications.csv');assert.equal(blob.type,'text/csv;charset=utf-8');
+ assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())].slice(0,3),[239,187,191]);
+ const csv=await blob.text();assert.match(csv,/중지 전 수집/);assert.match(csv,/기존 메모/);assert.match(csv,/'=회사/);
+ assert.doesNotMatch(csv,/수집 원본|다른 계정 회사/);assert.match(w.document.getElementById('message').textContent,/2건/);w.close();
 });
 test('null, missing and malformed injection results show useful error without saving',async()=>{
  for(const result of [[{result:null}],[],[{result:{records:null}}]]){const {w,writes}=setup(result);await w.document.getElementById('scan').onclick();assert.match(w.document.getElementById('message').textContent,/수집 결과를 받지 못했습니다/);assert.ok(w.document.getElementById('confirm').disabled);assert.equal(writes(),0);w.close();}

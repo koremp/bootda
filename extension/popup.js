@@ -1,5 +1,5 @@
 import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from './local-records.mjs';
-import {preview,key} from './core.mjs';
+import {preview,key,toCSV} from './core.mjs';
 const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus=false;let pendingStorageKey;
 const message=s=>$('message').textContent=s;
 document.querySelector('h2').append(document.createTextNode(' · v'+chrome.runtime.getManifest().version));
@@ -32,6 +32,15 @@ $('confirm').onclick=async()=>{
  finally{saving=false;$('scan').disabled=false;await refreshNavigation();}
 };
 $('export').onclick=async()=>{try{const storageKey=await currentStorageKey();const records=await collectedPreview(await existing(storageKey),storageKey);const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
+$('exportCsv').onclick=async()=>{try{
+ const storageKey=await currentStorageKey();
+ const records=await collectedPreview(await existing(storageKey),storageKey);
+ if(!records.length){message('CSV로 내려받을 수집 기록이 없습니다. 먼저 수집해주세요.');return;}
+ const url=URL.createObjectURL(new Blob([toCSV(records)],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='applications.csv';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ message(records.length+'건을 CSV로 내려받았습니다.');
+}catch(error){message(error.message||String(error));}};
 $('clear').onclick=()=>{$('clearDialog').showModal();$('cancelClear').focus();};
 $('cancelClear').onclick=()=>$('clearDialog').close();
 $('confirmClear').onclick=async()=>{try{

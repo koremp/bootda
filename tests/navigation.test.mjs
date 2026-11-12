@@ -11,6 +11,8 @@ function setup(jobkorea=false,wanted=false){
  const next=wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=2&offset=10&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05&Page=2':'https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  chrome.runtime.onInstalled={addListener:f=>listeners.installed=f};
+ chrome.tabs.group=async()=>100;
+ chrome.tabGroups={update:async()=>({})};
  const localState={};chrome.storage.local={get:async()=>structuredClone(localState),set:async values=>Object.assign(localState,structuredClone(values))};
  vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey,preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error,crypto:{randomUUID}});
  return {state,localState,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
@@ -74,7 +76,10 @@ test('stopping Wanted retains only rows whose posting links finished and exclude
  release();await settle();assert.deepEqual(postings,['1','2']);assert.equal(t.state.navigationJob.status,'stopped');
 });
 test('checkbox batch runs platforms sequentially and preserves each result after the popup closes',async()=>{
- const t=setup();const tabs=new Map(),created=[];let tabId=20;
+ const t=setup();const tabs=new Map(),created=[],grouped=[],titles=[],closed=[];let tabId=20;
+ t.chrome.tabs.group=async options=>{grouped.push([...options.tabIds]);return options.tabIds[0];};
+ t.chrome.tabGroups.update=async(id,options)=>{titles.push(options.title);};
+ t.chrome.tabs.remove=async id=>{closed.push(id);t.listeners.removed(id);};
  t.chrome.tabs.create=async options=>{const tab={id:++tabId,url:options.url,status:'loading'};tabs.set(tab.id,tab);created.push(tab);return tab;};
  t.chrome.tabs.update=async()=>({status:'loading'});
  t.chrome.tabs.get=async id=>({...tabs.get(id),status:'complete'});
@@ -91,15 +96,20 @@ test('checkbox batch runs platforms sequentially and preserves each result after
  assert.equal(t.state.platformBatch.status,'done');assert.equal(t.state.platformBatch.stages.length,2);
  assert.deepEqual(t.state.platformBatch.stages.flatMap(stage=>stage.records.map(row=>row.source)),['saramin','jobkorea']);
  assert.equal(t.state.platformBatch.stages[0].plannedTotal,10);
+ assert.deepEqual(grouped,created.map(tab=>[tab.id]));
+ assert.deepEqual(titles,['붙다 채용공고 수집중...','붙다 채용공고 수집중...']);
+ assert.deepEqual(closed,created.map(tab=>tab.id));
 });
 test('stopping a checkbox batch cancels all queued platforms',async()=>{
- const t=setup();let created=0;
+ const t=setup();let created=0;const closed=[];
+ t.chrome.tabs.remove=async id=>closed.push(id);
  t.chrome.tabs.create=async options=>{created++;return {id:9,url:options.url,status:'loading'};};
  t.chrome.tabs.update=async()=>({status:'loading'});
  await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea','wanted']});
  await t.send({type:'stopNavigation'});await settle();
  assert.equal(t.state.platformBatch.status,'stopped');assert.equal(t.state.navigationJob.status,'stopped');
  t.listeners.updated(9,{status:'complete'});await settle();assert.equal(created,1);
+ assert.deepEqual(closed,[9]);
 });
 test('a failed site stays visible while the batch proceeds to the next site',async()=>{
  const t=setup();let created=0;
@@ -190,7 +200,7 @@ test('navigation continues after page load, deduplicates and leaves records pend
  t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,2);assert.equal(t.state.navigationJob.visited.length,2);
 });
 test('stopping navigation discards preview and ignores later load events',async()=>{
- const t=setup();await t.send({type:'startNavigation',tabId:1});await t.send({type:'stopNavigation'});t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'stopped');assert.equal(t.state.navigationJob.records.length,0);assert.equal(t.moves.length,1);
+ const t=setup();const closed=[];t.chrome.tabs.remove=async id=>closed.push(id);await t.send({type:'startNavigation',tabId:1});await t.send({type:'stopNavigation'});t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'stopped');assert.equal(t.state.navigationJob.records.length,0);assert.equal(t.moves.length,1);assert.deepEqual(closed,[]);
 });
 test('navigation failure clears incomplete preview',async()=>{
  const t=setup();await t.send({type:'startNavigation',tabId:1});t.chrome.scripting.executeScript=async()=>{throw Error('injection failed');};t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'error');assert.equal(t.state.navigationJob.records.length,0);assert.match(t.state.navigationJob.error,/injection failed/);
