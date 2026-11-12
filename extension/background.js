@@ -56,7 +56,16 @@ async function collect(tabId){
  const wanted=['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname);
  let rows=result?.payload?.records;
  if(!rows?.length&&!(wanted&&job.visited.length&&Array.isArray(rows)))throw Error('지원 기록을 읽지 못했습니다.');
- if(job.existingIds){
+ let stopAtOverlap=false;
+ if(job.stopAtOverlap){
+  if(localRecordsKey((await chrome.storage.local.get('syncConnection')).syncConnection)!==job.collectionStorageKey)throw Error('연결 계정이 변경되어 수집을 중단했습니다. 다시 실행해주세요.');
+  const ids=new Set(job.existingIds),fallbacks=new Set(job.existingFallbackKeys);
+  const index=rows.findIndex(row=>ids.has(clean(row.applicationId))||fallbacks.has(key({...row,applicationId:''})));
+  if(index>=0){
+   rows=rows.slice(0,index);stopAtOverlap=true;
+   job.stopReason='기존 지원이력을 만나 수집을 마쳤습니다. 새 기록만 확인 후 저장하세요.';
+  }
+ }else if(job.existingIds){
   rows=[...rows].sort((a,b)=>(b.appliedAt||'').localeCompare(a.appliedAt||''));
   if(rows[0]?.appliedAt&&job.oldestDate&&rows[0].appliedAt>job.oldestDate)
    throw Error('지원일 최신순으로 페이지가 이어지지 않아 수집을 중단했습니다. 플랫폼 지원내역의 정렬을 확인해주세요.');
@@ -99,8 +108,8 @@ async function collect(tabId){
  }
  const records=new Map(job.records.map(row=>[row.applicationId,row]));
  for(const row of rows)if(!records.has(row.applicationId))records.set(row.applicationId,row);
- const visited=[...job.visited,currentPage],pending=[...job.pending];
- for(const link of result.links||[])if(allowed(link)&&new URL(link).origin===job.origin&&!visited.includes(pageId(link))&&!pending.some(url=>pageId(url)===pageId(link)))pending.push(link);
+ const visited=[...job.visited,currentPage],pending=stopAtOverlap?[]:[...job.pending];
+ for(const link of stopAtOverlap?[]:result.links||[])if(allowed(link)&&new URL(link).origin===job.origin&&!visited.includes(pageId(link))&&!pending.some(url=>pageId(url)===pageId(link)))pending.push(link);
  if(job.existingIds)pending.sort((a,b)=>Number(pageId(a))-Number(pageId(b)));
  const next=pending.shift();
  if(next&&visited.length>=100)throw Error('100페이지 제한입니다. 조회 기간을 나눠주세요.');
@@ -143,9 +152,23 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    if(message.type==='startPlatformNavigation'){
     if(sender.tab)throw Error('확장 팝업에서 시작해주세요.');
     if(!Object.hasOwn(applicationPages,message.platform))throw Error('지원하지 않는 플랫폼입니다.');
+    const {syncConnection:connection}=await chrome.storage.local.get('syncConnection');
+    const collectionStorageKey=localRecordsKey(connection);
+    const saved=await chrome.storage.local.get(collectionStorageKey);
+    let existing=saved[collectionStorageKey]??[];
+    if(!Array.isArray(existing))throw Error('저장 기록 형식을 확인해주세요. 기존 기록은 유지됩니다.');
+    if(connection){
+     const account=await appRequest(connection,'/api/applications');
+     if(account.userId!==connection.userId||!Array.isArray(account.records))throw Error('연결 계정을 확인하지 못했습니다. 계정을 다시 연결해주세요.');
+     existing=[...existing,...account.records];
+    }
+    if(localRecordsKey((await chrome.storage.local.get('syncConnection')).syncConnection)!==collectionStorageKey)throw Error('연결 계정이 변경되었습니다. 다시 실행해주세요.');
+    const platformRecords=existing.filter(row=>row.source===message.platform);
+    const existingIds=platformRecords.map(row=>clean(row.applicationId)).filter(Boolean);
+    const existingFallbackKeys=platformRecords.filter(row=>!clean(row.applicationId)).map(row=>key({...row,applicationId:''}));
     const url=applicationPages[message.platform];
     const tab=await chrome.tabs.create({url,active:false});
-    await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now()});
+    await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],stopAtOverlap:true,collectionStorageKey,existingIds,existingFallbackKeys,updatedAt:Date.now()});
     await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
     return {ok:true,kick:{tabId:tab.id,url,currentUrl:tab.status==='complete'?url:''}};
    }
@@ -244,7 +267,7 @@ async function appRequest(connection,path,body){
   if(!syncOrigins.includes(connection.origin)||!['/api/account','/api/applications'].includes(path))throw Error('허용되지 않은 확장 요청입니다.');
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
   try{
-   const response=await fetch(connection.origin+(path==='/api/applications'?'/api/extension/applications':path),{
+   const response=await fetch(connection.origin+(body&&path==='/api/applications'?'/api/extension/applications':path),{
     method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',signal:controller.signal,
     headers:body?{'Content-Type':'application/json','X-Boot-Da':'1'}:{},body:body?JSON.stringify(body):undefined,
    });

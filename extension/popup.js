@@ -62,8 +62,11 @@ async function refreshNavigation(){
   $('navigationStatus').textContent='기존 지원이력을 발견했습니다. 붙다 웹앱에서 계속하거나 여기에서 수집을 중지하세요.';
   return;
  }
- $('navigationStatus').textContent=job.status==='uploading'?'수집한 지원이력 자동 업로드 중…':job.uploaded?'지원이력 자동 업로드 완료':job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?`${job.visited.length}페이지 이동 수집 완료`:job.error||'이동 수집을 중지했습니다.';
- if(!saving&&!job.webapp?.autoUpload&&job.status==='done'&&renderedJob!==String(job.updatedAt)){renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});}
+ $('navigationStatus').textContent=job.status==='uploading'?'수집한 지원이력 자동 업로드 중…':job.uploaded?'지원이력 자동 업로드 완료':job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?(job.stopReason||`${job.visited.length}페이지 이동 수집 완료`):job.error||'이동 수집을 중지했습니다.';
+ if(!saving&&!job.webapp?.autoUpload&&job.status==='done'&&renderedJob!==String(job.updatedAt)){
+  if(job.collectionStorageKey&&job.collectionStorageKey!==await currentStorageKey())throw Error('수집을 시작한 계정으로 다시 연결한 뒤 결과를 확인하세요.');
+  renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.stopReason||job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});
+ }
 }
 $('navigate').onclick=async()=>{try{
  $('confirm').disabled=true;pending=[];$('preview').replaceChildren();

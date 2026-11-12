@@ -1,4 +1,5 @@
 import {preview,merge,key,clean} from '../extension/core.mjs';
+import {localRecordsKey} from '../extension/local-records.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,10 +10,58 @@ function setup(jobkorea=false,wanted=false){
  const next=wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=2&offset=10&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05&Page=2':'https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  chrome.runtime.onInstalled={addListener:f=>listeners.installed=f};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error});
+ chrome.storage.local={get:async()=>({})};
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error});
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+test('popup stops at a local overlap, keeps only preceding rows and never opens another page',async()=>{
+ for(const first of [false,true]){
+  const t=setup();let created,moves=0;
+  const old={source:'saramin',applicationId:'old',company:'기존',position:'개발',appliedAt:'2026-11-01'};
+  t.chrome.storage.local.get=async()=>({records:[old]});
+  t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading'};};
+  t.chrome.tabs.update=async()=>{moves++;return {status:'loading'};};
+  t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+  const fresh={...old,applicationId:'new',company:'신규',appliedAt:'2026-11-12'};
+  t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:first?[old,fresh]:[fresh,old,{...old,applicationId:'older'}]},links:['https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2']}}];
+  assert.equal((await t.send({type:'startPlatformNavigation',platform:'saramin'})).ok,true);
+  await settle();t.listeners.updated(9,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,'done');assert.match(t.state.navigationJob.stopReason,/기존 지원이력/);
+  assert.deepEqual(t.state.navigationJob.records.map(row=>row.applicationId),first?[]:['new']);
+  assert.equal(moves,1);assert.deepEqual(t.state.navigationJob.pending,[]);
+ }
+});
+test('popup compares cloud history and supports legacy Wanted records without IDs before opening postings',async()=>{
+ const t=setup();let created;const postings=[];
+ const connection={origin:'https://bootda.my',userId:'account'};
+ const old={source:'wanted',company:'기존',position:'개발',appliedAt:'2026-11-01'};
+ t.chrome.storage.local.get=async()=>({syncConnection:connection});
+ t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'}];
+ t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading'};};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args?.[0]==='/api/applications')return [{result:{userId:'account',records:[old]}}];
+  if(request.args){postings.push(request.args[0]);return [{result:{applicationId:request.args[0],url:'https://www.wanted.co.kr/wd/123'}}];}
+  return [{result:{payload:{source:'wanted',records:[{...old,applicationId:'new',company:'신규'},{...old,applicationId:'wanted-dom:old'}]},links:['https://www.wanted.co.kr/status/applications/applied?page=2']}}];
+ };
+ assert.equal((await t.send({type:'startPlatformNavigation',platform:'wanted'})).ok,true);
+ await settle();t.listeners.updated(9,{status:'complete'});await settle();
+ assert.equal(t.state.navigationJob.status,'done');assert.deepEqual(postings,['new']);
+ assert.equal(t.state.navigationJob.records.length,1);
+ assert.equal(t.state.navigationJob.collectionStorageKey,localRecordsKey(connection));
+});
+test('popup refuses a cloud account mismatch before opening a collection tab',async()=>{
+ const t=setup();let created=false;
+ t.chrome.storage.local.get=async()=>({syncConnection:{origin:'https://bootda.my',userId:'account'}});
+ t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'}];
+ t.chrome.tabs.create=async()=>{created=true;};
+ t.chrome.scripting.executeScript=async()=>[{result:{userId:'another',records:[]}}];
+ assert.match((await t.send({type:'startPlatformNavigation',platform:'saramin'})).error,/계정/);
+ assert.equal(created,false);
+});
 test('popup platform selection opens the matching application list and collects for approval',async()=>{
  for(const [platform,host] of [['wanted','www.wanted.co.kr'],['jobkorea','www.jobkorea.co.kr'],['saramin','www.saramin.co.kr']]){
   const t=setup();let created;
