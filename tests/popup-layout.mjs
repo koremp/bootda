@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 460, height: 600 } });
-  const files = new Set(['popup.html', 'popup.css', 'popup.js', 'extract.js', 'core.mjs']);
+  const files = new Set(['popup.html', 'popup.css', 'popup.js', 'extract.js', 'core.mjs', 'local-records.mjs']);
   await page.route('https://popup.test/**', async route => {
     const name = new URL(route.request().url()).pathname.slice(1);
     if (!files.has(name)) return route.abort();
@@ -48,6 +48,15 @@ try {
   await checkLayout();
   mkdirSync(new URL('../test-results/', import.meta.url), { recursive: true });
   await page.screenshot({ path: fileURLToPath(new URL('../test-results/popup-guide.png', import.meta.url)), fullPage: true });
+  await page.evaluate(() => {
+    chrome.storage.session.get = async () => ({
+      navigationJob: { status: 'running', platform: 'wanted', batchId: 'preview', batchIndex: 0, records: Array(12).fill({}), visited: ['1'], plannedTotal: 100, detailProgress: { index: 3 } },
+      platformBatch: { id: 'preview', status: 'running', index: 0, platforms: ['wanted', 'saramin', 'jobkorea'], stages: [] },
+    });
+  });
+  await page.waitForFunction(() => document.getElementById('collectionCount').textContent === '15 / 100건');
+  await checkLayout();
+  await page.screenshot({ path: fileURLToPath(new URL('../test-results/popup-progress.png', import.meta.url)) });
   await page.locator('#usageGuide > summary').click();
   await page.locator('#manageConnection').click();
   await page.locator('.storage-tools > summary').click();

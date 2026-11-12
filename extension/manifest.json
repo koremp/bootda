@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "붙다 · BootDa",
-  "version": "1.11.32",
+  "version": "1.11.33",
   "description": "원티드·잡코리아·사람인의 지원 이력을 수집하고 붙다 웹앱에서 한곳에 관리하세요.",
   "permissions": [
     "activeTab",

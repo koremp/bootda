@@ -34,30 +34,74 @@ async function showPayload(payload){pendingPreserveStatus=payload.statusUnavaila
 
 let renderedJob='';
 const platformButtons=[['collectWanted','wanted'],['collectJobkorea','jobkorea'],['collectSaramin','saramin']];
+const platformNames={wanted:'원티드',saramin:'사람인',jobkorea:'잡코리아'};
 let startingPlatform=false;
-for(const [id,platform] of platformButtons)$(id).onclick=async()=>{
+function selectedPlatforms(){return [...document.querySelectorAll('#platformChoices input:checked')].map(input=>input.value);}
+for(const [id] of platformButtons)$(id).onchange=()=>{$('collectSelected').disabled=!selectedPlatforms().length;};
+$('collectSelected').onclick=async()=>{
  if(startingPlatform||saving)return;
+ const platforms=selectedPlatforms();
+ if(!platforms.length){message('수집할 사이트를 하나 이상 선택하세요.');return;}
  startingPlatform=true;
+ $('collectSelected').disabled=true;
  for(const [button] of platformButtons)$(button).disabled=true;
  try{
   $('confirm').disabled=true;pending=[];$('preview').replaceChildren();
   message('지원내역 페이지를 열고 수집을 시작합니다.');
-  const response=await navigationMessage({type:'startPlatformNavigation',platform});
+  const response=await navigationMessage({type:'startPlatformBatch',platforms});
   if(response.error)throw Error(response.error);
   message('수집이 끝나면 저장할 항목을 확인하세요. 로그인 오류가 나면 해당 사이트에 로그인한 뒤 다시 실행하세요.');
  }catch(error){message('수집을 시작하지 못했습니다: '+(error.message||String(error)));}
  finally{startingPlatform=false;await refreshNavigation();}
 };
+function renderCollectionProgress(job,batch){
+ const activeJob=batch?(job?.batchId===batch.id&&job.batchIndex===batch.index?job:null):job;
+ $('collectionProgress').hidden=!job&&!batch;
+ if(!job&&!batch)return;
+ const stage=batch?Math.min(batch.index+1,batch.platforms.length):1;
+ const platform=activeJob?.platform||(batch?.platforms[Math.min(batch.index,batch.platforms.length-1)]);
+ $('collectionStage').textContent=batch?.status==='done'?'선택한 사이트 수집 완료':batch?.status==='stopped'?'수집 중지':batch?.status==='error'?'수집 확인 필요':`${platformNames[platform]||'지원이력'} 수집 중${batch?' · '+stage+'/'+batch.platforms.length+'개 사이트':''}`;
+ const count=(activeJob?.records?.length||0)+(activeJob?.detailProgress?.index||0);
+ const total=activeJob?.plannedTotal;
+ const known=Number.isSafeInteger(total)&&total>=count&&total>=0;
+ const bar=$('collectionBar');
+ if(known){bar.max=Math.max(1,total);bar.value=count;}else bar.removeAttribute('value');
+ $('collectionCount').textContent=known?`${count} / ${total}건`:`${count}건 수집 · 전체 건수 확인 불가`;
+ const stages=batch?.stages||[];
+ if(batch&&batch.status!=='running'){
+  const rows=stages.flatMap(stage=>stage.records);
+  $('collectionCount').textContent=`새 기록 ${rows.length}건 수집`;
+  const allKnown=stages.length===batch.platforms.length&&stages.every(stage=>Number.isSafeInteger(stage.plannedTotal)&&stage.plannedTotal>=stage.records.length&&stage.plannedTotal>=0);
+  if(allKnown){const sum=stages.reduce((sum,stage)=>sum+stage.plannedTotal,0);bar.max=Math.max(1,sum);bar.value=rows.length;$('collectionCount').textContent=`${rows.length} / ${sum}건 · 새 기록 수집`;}else {bar.max=batch.platforms.length;bar.value=stages.length;}
+ }
+ $('collectionSummary').textContent=stages.map(stage=>`${platformNames[stage.platform]} ${stage.status==='done'?stage.records.length+'건'+(stage.stopReason?' · 기존 이력에서 종료':''):stage.status==='error'?'실패: '+stage.error:'중지'}`).join(' / ')||(known?'기존 이력을 만나면 전체 건수에 도달하기 전에 종료될 수 있습니다.':'사이트에서 전체 건수를 제공하지 않으면 수집 건수만 표시합니다.');
+}
 async function refreshNavigation(){
  if(!chrome.storage.session)return;
- const {navigationJob:job}=await chrome.storage.session.get('navigationJob');
- for(const [id] of platformButtons)$(id).disabled=startingPlatform||saving||['running','awaitingOverlapDecision','uploading'].includes(job?.status);
- if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
+ const {navigationJob:job,platformBatch:batch}=await chrome.storage.session.get(['navigationJob','platformBatch']);
+ const relevantBatch=batch&&(!job||job.batchId===batch.id||batch.status==='running'||batch.updatedAt>=job.updatedAt)?batch:null;
+ const busy=startingPlatform||saving||relevantBatch?.status==='running'||['running','awaitingOverlapDecision','uploading'].includes(job?.status);
+ for(const [id] of platformButtons)$(id).disabled=busy;
+ $('collectSelected').disabled=busy||!selectedPlatforms().length;
+ renderCollectionProgress(job,relevantBatch);
+ if(!job){$('navigate').disabled=busy;$('stopNavigation').disabled=relevantBatch?.status!=='running';$('navigationStatus').textContent=relevantBatch?.error|| (relevantBatch?.status==='running'?'수집 준비 중입니다.':'');return;}
  const waiting=job.status==='awaitingOverlapDecision';
  const collecting=waiting||job.status==='running';
- $('navigate').disabled=saving||collecting||job.status==='uploading';
- $('scan').disabled=saving||collecting||job.status==='uploading';
- $('stopNavigation').disabled=!collecting;
+ $('navigate').disabled=busy;
+ $('scan').disabled=busy;
+ $('stopNavigation').disabled=!collecting&&relevantBatch?.status!=='running';
+ if(relevantBatch){
+  if(relevantBatch.status==='running'){$('navigationStatus').textContent='선택한 사이트를 순서대로 수집하고 있습니다. 팝업을 닫아도 계속됩니다.';return;}
+  $('navigationStatus').textContent=relevantBatch.error|| (relevantBatch.status==='stopped'?'수집을 중지했습니다. 완료한 사이트의 기록은 저장할 수 있습니다.':'선택한 사이트의 수집을 마쳤습니다. 결과를 확인하고 저장하세요.');
+  const resultId=relevantBatch.id+':'+relevantBatch.status;
+  if(!saving&&renderedJob!==resultId){
+   if(relevantBatch.collectionStorageKey!==await currentStorageKey())throw Error('수집을 시작한 계정으로 다시 연결한 뒤 결과를 확인하세요.');
+   const records=relevantBatch.stages.flatMap(stage=>stage.records);
+   if(job.batchId===relevantBatch.id&&job.status==='done'&&!relevantBatch.stages.some(stage=>stage.platform===job.platform))records.push(...job.records);
+   pending=[];$('preview').replaceChildren();await showPayload({records,limit:'선택한 사이트 수집 결과 · 확인 후 저장하세요.'});renderedJob=resultId;
+  }
+  return;
+ }
  if(waiting){
   $('navigationStatus').textContent='기존 지원이력을 발견했습니다. 붙다 웹앱에서 계속하거나 여기에서 수집을 중지하세요.';
   return;
@@ -77,7 +121,7 @@ $('navigate').onclick=async()=>{try{
  if(response?.error)throw Error(response.error);await refreshNavigation();
 }catch(error){$('navigationStatus').textContent='수집을 시작하지 못했습니다: '+(error.message||String(error));message(error.message||String(error));}};
 $('stopNavigation').onclick=async()=>{try{await navigationMessage({type:'stopNavigation'});await refreshNavigation();}catch(error){message(error.message||String(error));}};
-if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes.navigationJob)refreshNavigation().catch(error=>message(error.message));});
+if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&(changes.navigationJob||changes.platformBatch))refreshNavigation().catch(error=>message(error.message));});
 refreshNavigation().catch(error=>message(error.message));
 setInterval(()=>refreshNavigation().catch(error=>message(error.message)),1000);
 

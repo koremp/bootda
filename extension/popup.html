@@ -7,9 +7,19 @@
 <h3 id="platformHeading">어디서 지원 이력을 가져올까요?</h3>
 <p class="tip">채용 사이트에 로그인한 뒤 아래에서 선택하세요.</p>
 <p class="tip">최신 지원순으로 읽다가 기존 이력을 만나면 자동으로 마칩니다. 새 기록만 확인하고 저장하세요.</p>
-<button id="collectWanted">원티드에서 수집</button>
-<button id="collectJobkorea">잡코리아에서 수집</button>
-<button id="collectSaramin">사람인에서 수집</button>
+<fieldset id="platformChoices" class="platform-choices">
+<legend>수집할 사이트 선택</legend>
+<label><input id="collectWanted" type="checkbox" value="wanted" checked> 원티드</label>
+<label><input id="collectSaramin" type="checkbox" value="saramin" checked> 사람인</label>
+<label><input id="collectJobkorea" type="checkbox" value="jobkorea" checked> 잡코리아</label>
+</fieldset>
+<button id="collectSelected">선택한 사이트 수집하기</button>
+<div id="collectionProgress" hidden>
+<p id="collectionStage"></p>
+<label id="collectionCount" for="collectionBar">수집 준비 중</label>
+<progress id="collectionBar" max="100" aria-labelledby="collectionCount"></progress>
+<p id="collectionSummary" class="tip"></p>
+</div>
 <p id="navigationStatus" role="status"></p>
 <button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
 <p id="stopTip" class="tip">팝업을 닫아도 수집은 계속됩니다. 중지하면 이번 수집 결과만 취소됩니다.</p>
@@ -18,7 +28,7 @@
 <summary>처음 사용하시나요? 사용 순서 보기</summary>
 <ol>
 <li><strong>채용 사이트에 로그인하세요.</strong> 가져올 지원 이력이 있는 계정으로 로그인합니다.</li>
-<li><strong>위에서 사이트를 선택하세요.</strong> 지원내역 페이지가 열리고 수집이 시작됩니다.</li>
+<li><strong>수집할 사이트를 체크하고 수집하기를 누르세요.</strong> 선택한 사이트를 순서대로 수집합니다.</li>
 <li><strong>수집이 끝나면 결과를 확인하세요.</strong> 팝업을 다시 열고 저장할 항목을 선택합니다.</li>
 <li><strong>선택 항목 저장 및 동기화를 누르세요.</strong> 붙다 계정이 연결되어 있으면 웹앱에도 저장됩니다.</li>
 </ol>

@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {randomUUID} from 'node:crypto';
 function setup(jobkorea=false,wanted=false){
  const state={},listeners={};let tab={id:1,status:'complete',url:wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=3&offset=20&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05':'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};const moves=[];
  const row={applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
@@ -11,10 +12,48 @@ function setup(jobkorea=false,wanted=false){
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  chrome.runtime.onInstalled={addListener:f=>listeners.installed=f};
  chrome.storage.local={get:async()=>({})};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error});
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error,crypto:{randomUUID}});
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+test('checkbox batch runs platforms sequentially and preserves each result after the popup closes',async()=>{
+ const t=setup();const tabs=new Map(),created=[];let tabId=20;
+ t.chrome.tabs.create=async options=>{const tab={id:++tabId,url:options.url,status:'loading'};tabs.set(tab.id,tab);created.push(tab);return tab;};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async id=>({...tabs.get(id),status:'complete'});
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  const source=t.state.navigationJob.platform;
+  return [{result:{payload:{records:[{source,applicationId:'same-id',company:source,position:'개발'}],plannedTotal:10},links:[]}}];
+ };
+ assert.equal((await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea']})).ok,true);
+ assert.equal(created.length,1);assert.equal(t.state.platformBatch.status,'running');
+ t.listeners.updated(created[0].id,{status:'complete'});await settle();
+ assert.equal(created.length,2);assert.equal(t.state.platformBatch.stages.length,1);
+ t.listeners.updated(created[1].id,{status:'complete'});await settle();
+ assert.equal(t.state.platformBatch.status,'done');assert.equal(t.state.platformBatch.stages.length,2);
+ assert.deepEqual(t.state.platformBatch.stages.flatMap(stage=>stage.records.map(row=>row.source)),['saramin','jobkorea']);
+ assert.equal(t.state.platformBatch.stages[0].plannedTotal,10);
+});
+test('stopping a checkbox batch cancels all queued platforms',async()=>{
+ const t=setup();let created=0;
+ t.chrome.tabs.create=async options=>{created++;return {id:9,url:options.url,status:'loading'};};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea','wanted']});
+ await t.send({type:'stopNavigation'});await settle();
+ assert.equal(t.state.platformBatch.status,'stopped');assert.equal(t.state.navigationJob.status,'stopped');
+ t.listeners.updated(9,{status:'complete'});await settle();assert.equal(created,1);
+});
+test('a failed site stays visible while the batch proceeds to the next site',async()=>{
+ const t=setup();let created=0;
+ t.chrome.tabs.create=async options=>({id:++created,url:options.url,status:'loading'});
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async id=>({id,url:id===1?'https://www.saramin.co.kr/login':'https://www.jobkorea.co.kr/User/ApplyMng',status:'complete'});
+ await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea']});
+ t.listeners.updated(1,{status:'complete'});await settle();
+ assert.equal(created,2);assert.equal(t.state.platformBatch.stages[0].status,'error');
+ assert.match(t.state.platformBatch.stages[0].error,/지원내역 외/);
+});
 test('popup stops at a local overlap, keeps only preceding rows and never opens another page',async()=>{
  for(const first of [false,true]){
   const t=setup();let created,moves=0;

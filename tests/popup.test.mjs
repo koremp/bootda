@@ -12,7 +12,7 @@ function setup(results,{storage={},tabs=[{id:1}]}={}){
  w.chrome={runtime:{getManifest:()=>({version:'1.1.1'})},tabs:{query:async()=>tabs},scripting:{executeScript:async params=>typeof results==='function'?results(params):results},storage:{local:{get:async()=>storage,set:async()=>{writes++;}}}};
  w.eval(popupCode);return {w,writes:()=>writes};
 }
-test('platform buttons start the selected collector and disable during collection',async()=>{
+test('checkbox selection starts only the selected platforms and disables controls during collection',async()=>{
  for(const [id,platform] of [['collectWanted','wanted'],['collectJobkorea','jobkorea'],['collectSaramin','saramin']]){
   const {w}=setup([]);const requests=[];let job;
   w.chrome.runtime.getManifest=()=>({version:'1.11.31',background:{service_worker:'background.js'}});
@@ -22,11 +22,37 @@ test('platform buttons start the selected collector and disable during collectio
    if(request.type==='navigationPing')return {ok:true,version:'1.11.31'};
    job={status:'running',visited:[],records:[]};return {ok:true};
   };
-  await w.document.getElementById(id).onclick();
-  assert.ok(requests.some(request=>request.type==='startPlatformNavigation'&&request.platform===platform));
+  for(const input of w.document.querySelectorAll('#platformChoices input'))input.checked=input.id===id;
+  await w.document.getElementById('collectSelected').onclick();
+  assert.ok(requests.some(request=>request.type==='startPlatformBatch'&&JSON.stringify(request.platforms)===JSON.stringify([platform])));
   for(const button of ['collectWanted','collectJobkorea','collectSaramin'])assert.equal(w.document.getElementById(button).disabled,true);
   assert.equal(w.document.getElementById('stopNavigation').disabled,false);w.close();
  }
+});
+test('checkboxes require a selection and progress shows accurate known and unknown totals',async()=>{
+ const {w}=setup([]);
+ for(const input of w.document.querySelectorAll('#platformChoices input'))input.checked=false;
+ w.document.getElementById('collectWanted').onchange();
+ assert.equal(w.document.getElementById('collectSelected').disabled,true);
+ let job={status:'running',platform:'wanted',records:Array(12).fill({}),visited:[],detailProgress:{index:3},plannedTotal:100};
+ w.chrome.storage.session={get:async()=>({navigationJob:job})};
+ await w.eval('refreshNavigation()');
+ assert.equal(w.document.getElementById('collectionCount').textContent,'15 / 100건');
+ assert.equal(w.document.getElementById('collectionBar').value,15);assert.equal(w.document.getElementById('collectionBar').max,100);
+ job={...job,plannedTotal:null};await w.eval('refreshNavigation()');
+ assert.match(w.document.getElementById('collectionCount').textContent,/15건 수집/);
+ assert.equal(w.document.getElementById('collectionBar').hasAttribute('value'),false);w.close();
+});
+test('completed batch shows a combined preview and retains an early-stop progress fraction',async()=>{
+ const {w}=setup([]);
+ const first={source:'saramin',applicationId:'same',company:'사람인회사',position:'개발'};
+ const second={...first,source:'jobkorea',company:'잡코리아회사'};
+ const batch={id:'batch',platforms:['saramin','jobkorea'],index:2,status:'done',collectionStorageKey:'records',stages:[{platform:'saramin',status:'done',records:[first],plannedTotal:10,stopReason:'기존 지원이력'},{platform:'jobkorea',status:'done',records:[second],plannedTotal:20}]};
+ w.chrome.storage.session={get:async()=>({platformBatch:batch,navigationJob:{batchId:'batch',batchIndex:1,platform:'jobkorea',status:'done',records:[second],visited:[]}})};
+ await w.eval('refreshNavigation()');
+ assert.equal(w.document.querySelectorAll('#preview input').length,2);
+ assert.equal(w.document.getElementById('collectionBar').value,2);assert.equal(w.document.getElementById('collectionBar').max,30);
+ assert.match(w.document.getElementById('collectionSummary').textContent,/기존 이력에서 종료/);w.close();
 });
 test('null, missing and malformed injection results show useful error without saving',async()=>{
  for(const result of [[{result:null}],[],[{result:{records:null}}]]){const {w,writes}=setup(result);await w.document.getElementById('scan').onclick();assert.match(w.document.getElementById('message').textContent,/수집 결과를 받지 못했습니다/);assert.ok(w.document.getElementById('confirm').disabled);assert.equal(writes(),0);w.close();}
