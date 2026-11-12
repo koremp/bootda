@@ -33,9 +33,26 @@ $('confirmClear').onclick=async()=>{try{await chrome.storage.local.remove(await 
 async function showPayload(payload){pendingPreserveStatus=payload.statusUnavailable===true;pendingStorageKey=await currentStorageKey();const saved=await existing(pendingStorageKey);const statuses=new Map(saved.map(row=>[key(row),row.status]));const incoming=payload.statusUnavailable?payload.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):payload.records;pending=preview(saved,incoming);for(const c of pending){const label=document.createElement('label');label.className='item';const check=document.createElement('input');check.type='checkbox';check.disabled=!['new','changed'].includes(c.kind);check.checked=!check.disabled;check.dataset.id=c.id;label.append(check,document.createTextNode(`${c.kind}: ${c.row.company} · ${c.row.position} / ${c.old?.status||''}${c.kind==='changed'?' → ':''}${c.row.status}`));$('preview').append(label);}message(`${pending.length}개 · ${(payload.limit||'화면에 보이는 항목만 표시합니다.')}`);$('confirm').disabled=!pending.some(c=>['new','changed'].includes(c.kind));}
 
 let renderedJob='';
+const platformButtons=[['collectWanted','wanted'],['collectJobkorea','jobkorea'],['collectSaramin','saramin']];
+let startingPlatform=false;
+for(const [id,platform] of platformButtons)$(id).onclick=async()=>{
+ if(startingPlatform||saving)return;
+ startingPlatform=true;
+ for(const [button] of platformButtons)$(button).disabled=true;
+ try{
+  $('confirm').disabled=true;pending=[];$('preview').replaceChildren();
+  message('지원내역 페이지를 열고 수집을 시작합니다.');
+  const response=await navigationMessage({type:'startPlatformNavigation',platform});
+  if(response.error)throw Error(response.error);
+  message('수집이 끝나면 저장할 항목을 확인하세요. 로그인 오류가 나면 해당 사이트에 로그인한 뒤 다시 실행하세요.');
+ }catch(error){message('수집을 시작하지 못했습니다: '+(error.message||String(error)));}
+ finally{startingPlatform=false;await refreshNavigation();}
+};
 async function refreshNavigation(){
  if(!chrome.storage.session)return;
- const {navigationJob:job}=await chrome.storage.session.get('navigationJob');if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
+ const {navigationJob:job}=await chrome.storage.session.get('navigationJob');
+ for(const [id] of platformButtons)$(id).disabled=startingPlatform||saving||['running','awaitingOverlapDecision','uploading'].includes(job?.status);
+ if(!job){$('navigate').disabled=saving;$('stopNavigation').disabled=true;return;}
  const waiting=job.status==='awaitingOverlapDecision';
  const collecting=waiting||job.status==='running';
  $('navigate').disabled=saving||collecting||job.status==='uploading';

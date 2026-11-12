@@ -12,6 +12,22 @@ function setup(results,{storage={},tabs=[{id:1}]}={}){
  w.chrome={runtime:{getManifest:()=>({version:'1.1.1'})},tabs:{query:async()=>tabs},scripting:{executeScript:async params=>typeof results==='function'?results(params):results},storage:{local:{get:async()=>storage,set:async()=>{writes++;}}}};
  w.eval(popupCode);return {w,writes:()=>writes};
 }
+test('platform buttons start the selected collector and disable during collection',async()=>{
+ for(const [id,platform] of [['collectWanted','wanted'],['collectJobkorea','jobkorea'],['collectSaramin','saramin']]){
+  const {w}=setup([]);const requests=[];let job;
+  w.chrome.runtime.getManifest=()=>({version:'1.11.31',background:{service_worker:'background.js'}});
+  w.chrome.storage.session={get:async()=>({navigationJob:job})};
+  w.chrome.runtime.sendMessage=async request=>{
+   requests.push(request);
+   if(request.type==='navigationPing')return {ok:true,version:'1.11.31'};
+   job={status:'running',visited:[],records:[]};return {ok:true};
+  };
+  await w.document.getElementById(id).onclick();
+  assert.ok(requests.some(request=>request.type==='startPlatformNavigation'&&request.platform===platform));
+  for(const button of ['collectWanted','collectJobkorea','collectSaramin'])assert.equal(w.document.getElementById(button).disabled,true);
+  assert.equal(w.document.getElementById('stopNavigation').disabled,false);w.close();
+ }
+});
 test('null, missing and malformed injection results show useful error without saving',async()=>{
  for(const result of [[{result:null}],[],[{result:{records:null}}]]){const {w,writes}=setup(result);await w.document.getElementById('scan').onclick();assert.match(w.document.getElementById('message').textContent,/수집 결과를 받지 못했습니다/);assert.ok(w.document.getElementById('confirm').disabled);assert.equal(writes(),0);w.close();}
 });

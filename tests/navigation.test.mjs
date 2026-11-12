@@ -13,6 +13,25 @@ function setup(jobkorea=false,wanted=false){
  return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+test('popup platform selection opens the matching application list and collects for approval',async()=>{
+ for(const [platform,host] of [['wanted','www.wanted.co.kr'],['jobkorea','www.jobkorea.co.kr'],['saramin','www.saramin.co.kr']]){
+  const t=setup();let created;
+  t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading',url:options.url};};
+  t.chrome.tabs.update=async()=>({status:'loading'});
+  t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+  t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:[{applicationId:'1',company:'샘플',position:'개발'}]},links:[]}}];
+  assert.equal((await t.send({type:'startPlatformNavigation',platform})).ok,true);
+  assert.equal(new URL(created.url).hostname,host);assert.equal(created.active,false);
+  t.listeners.updated(9,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,1);
+  assert.equal(t.state.navigationJob.webapp,undefined);
+ }
+});
+test('popup platform selection rejects unknown platforms without creating a tab',async()=>{
+ const t=setup();let created=false;t.chrome.tabs.create=async()=>{created=true;};
+ assert.match((await t.send({type:'startPlatformNavigation',platform:'other'})).error,/지원하지 않는/);
+ assert.equal(created,false);
+});
 test('installation reconnects only approved web-app tabs and tolerates closed tabs',async()=>{
  const t=setup(),injected=[];
  t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'},{id:8,url:'http://localhost:3000/'},{id:9,url:'https://evil.test/'},{id:10,url:'https://bootda.my.evil.test/'},{id:11,url:'https://www.jobplanet.co.kr/search'}];

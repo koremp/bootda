@@ -3,6 +3,16 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>지원 기록 가져오기</title><link rel="stylesheet" href="popup.css"></head>
 <body>
 <h2>지원 기록 가져오기</h2>
+<section aria-labelledby="platformHeading">
+<h3 id="platformHeading">어디서 지원 이력을 가져올까요?</h3>
+<p class="tip">수집할 사이트에 먼저 로그인하세요. 선택하면 지원내역 페이지를 열고 수집합니다. 팝업을 닫아도 계속되며, 완료 후 다시 열어 저장할 항목을 확인하세요.</p>
+<button id="collectWanted">원티드에서 수집</button>
+<button id="collectJobkorea">잡코리아에서 수집</button>
+<button id="collectSaramin">사람인에서 수집</button>
+<p id="navigationStatus" role="status"></p>
+<button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
+<p id="stopTip" class="tip">중지하면 진행 중인 수집 결과를 버립니다. 이전에 저장한 기록은 유지됩니다.</p>
+</section>
 <details id="usageGuide" class="guide" open>
 <summary>처음 사용하시나요? 사용 순서 보기</summary>
 <ol>
@@ -35,10 +45,7 @@
 <button id="scan" aria-describedby="scanTip" title="현재 조회 조건의 지원 기록을 읽어 미리보기로 보여줍니다. 아직 저장하지 않습니다.">지원 기록 미리보기</button>
 <p id="scanTip" class="tip">먼저 이 버튼을 눌러보세요. 완료될 때까지 팝업을 열어두세요. 이 단계에서는 저장하지 않습니다.</p>
 <button id="navigate" aria-describedby="navigateTip" title="사람인·잡코리아·원티드 지원내역 페이지를 직접 이동하며 수집합니다. 팝업을 닫아도 계속됩니다.">페이지 이동하며 전체 수집</button>
-<button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
 <p id="navigateTip" class="tip">미리보기 수집이 실패할 때 사용하세요. 탭이 자동으로 이동하며, 팝업을 닫아도 계속됩니다. 구직활동 확인서에는 사용할 수 없습니다.</p>
-<p id="stopTip" class="tip">중지하면 진행 중인 수집 결과를 버립니다. 이전에 저장한 기록은 유지됩니다.</p>
-<p id="navigationStatus" role="status"></p>
 </section>
 <section aria-labelledby="saveHeading">
 <h3 id="saveHeading">2. 확인 후 저장</h3>

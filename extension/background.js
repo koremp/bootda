@@ -136,10 +136,19 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    ['running','awaitingOverlapDecision'].includes(job?.status)?stopCollection(job):{ok:true}
   ).then(respond,error=>respond({error:error.message||String(error)}));return true;
  }
- if(message.type!=='startNavigation'&&message.type!=='stopNavigation')return;
+ if(message.type!=='startNavigation'&&message.type!=='startPlatformNavigation'&&message.type!=='stopNavigation')return;
  serial(async()=>{
    const {navigationJob:old}=await chrome.storage.session.get(jobKey);
    if(activeCollectionStates.includes(old?.status))throw Error('이미 수집 중입니다. 먼저 중지하세요.');
+   if(message.type==='startPlatformNavigation'){
+    if(sender.tab)throw Error('확장 팝업에서 시작해주세요.');
+    if(!Object.hasOwn(applicationPages,message.platform))throw Error('지원하지 않는 플랫폼입니다.');
+    const url=applicationPages[message.platform];
+    const tab=await chrome.tabs.create({url,active:false});
+    await save({status:'running',tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],updatedAt:Date.now()});
+    await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
+    return {ok:true,kick:{tabId:tab.id,url,currentUrl:tab.status==='complete'?url:''}};
+   }
    const tab=await chrome.tabs.get(message.tabId);
    if(!allowed(tab.url))throw Error('사람인·잡코리아·원티드 지원 현황에서 실행하세요.');
    if(['www.wanted.co.kr','wanted.co.kr'].includes(new URL(tab.url).hostname)){
