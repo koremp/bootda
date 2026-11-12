@@ -1,10 +1,16 @@
-import {localRecordsKey} from './local-records.mjs';
+import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from './local-records.mjs';
 import {preview,key} from './core.mjs';
 const $=id=>document.getElementById(id);let pending=[];let pendingPreserveStatus=false;let pendingStorageKey;
 const message=s=>$('message').textContent=s;
 document.querySelector('h2').append(document.createTextNode(' · v'+chrome.runtime.getManifest().version));
 async function currentStorageKey(){const saved=await chrome.storage.local.get('syncConnection');return localRecordsKey(saved?.syncConnection);}
 async function existing(storageKey){const saved=await chrome.storage.local.get(storageKey);const rows=saved?.[storageKey]??[];if(!Array.isArray(rows))throw Error('저장 기록 형식이 올바르지 않습니다. 기존 데이터를 보존하고 중단합니다.');return rows;}
+async function collectedPreview(records,storageKey){
+ const cacheKey=collectedRecordsKey(storageKey);
+ const cached=(await chrome.storage.local.get(cacheKey))?.[cacheKey]??[];
+ if(!Array.isArray(cached))throw Error('이전 수집 결과를 확인할 수 없습니다. 기존 데이터를 보존합니다.');
+ return [...new Map([...cached,...records].map(row=>[key(row),row])).values()];
+}
 $('scan').onclick=async()=>{try{$('confirm').disabled=true;pending=[];$('preview').replaceChildren();$('scan').disabled=true;message('지원 기록 수집 중입니다. 완료될 때까지 팝업을 열어두세요.');const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!Number.isInteger(tab?.id))throw Error('현재 탭을 찾지 못했습니다. 지원내역 목록을 열고 다시 눌러주세요.');if(/^https:\/\/(www\.)?wanted\.co\.kr\/status\/applications\/applied(?:[/?]|$)/.test(tab.url||'')){await $('navigate').onclick();return;}const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractVisibleApplications,args:[true]});if(result?.error)throw Error(result.error.message||String(result.error));const payload=result?.result;if(payload?.error)throw Error(payload.error);if(!payload||!Array.isArray(payload.records))throw Error('페이지에서 수집 결과를 받지 못했습니다. 확장 버전을 확인하고 지원내역 목록을 새로고침한 뒤 다시 눌러주세요.');await showPayload(payload);}catch(e){message(e.message||String(e));}finally{$('scan').disabled=false;await refreshNavigation();}};
 let saving=false;
 $('confirm').onclick=async()=>{
@@ -25,10 +31,20 @@ $('confirm').onclick=async()=>{
  }catch(e){message('저장/동기화 확인 필요: '+e.message);$('confirm').disabled=false;}
  finally{saving=false;$('scan').disabled=false;await refreshNavigation();}
 };
-$('export').onclick=async()=>{try{const records=await existing(await currentStorageKey());const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
+$('export').onclick=async()=>{try{const storageKey=await currentStorageKey();const records=await collectedPreview(await existing(storageKey),storageKey);const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='applications.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){message(e.message);}};
 $('clear').onclick=()=>{$('clearDialog').showModal();$('cancelClear').focus();};
 $('cancelClear').onclick=()=>$('clearDialog').close();
-$('confirmClear').onclick=async()=>{try{await chrome.storage.local.remove(await currentStorageKey());pending=[];$('preview').replaceChildren();$('confirm').disabled=true;$('clearDialog').close();message('삭제했습니다. 웹앱 기록은 별도로 관리됩니다.');}catch(error){message(error.message||String(error));}};
+$('confirmClear').onclick=async()=>{try{
+ const storageKey=await currentStorageKey();
+ const progress=await chrome.storage.session?.get(['navigationJob','platformBatch']);
+ if(['running','stopping'].includes(progress?.platformBatch?.status)||['running','stopping','awaitingOverlapDecision','uploading'].includes(progress?.navigationJob?.status))throw Error('수집을 중지한 뒤 삭제해주세요.');
+ await chrome.storage.local.remove([storageKey,collectedRecordsKey(storageKey),partialCollectedRecordsKey(storageKey)]);
+ const sessionKeys=[];
+ if(progress?.navigationJob?.collectionStorageKey===storageKey)sessionKeys.push('navigationJob');
+ if(progress?.platformBatch?.collectionStorageKey===storageKey)sessionKeys.push('platformBatch');
+ if(sessionKeys.length)await chrome.storage.session.remove(sessionKeys);
+ pending=[];renderedJob='';$('preview').replaceChildren();$('confirm').disabled=true;$('clearDialog').close();message('삭제했습니다. 웹앱 기록은 별도로 관리됩니다.');
+}catch(error){message(error.message||String(error));}};
 
 async function showPayload(payload){pendingPreserveStatus=payload.statusUnavailable===true;pendingStorageKey=await currentStorageKey();const saved=await existing(pendingStorageKey);const statuses=new Map(saved.map(row=>[key(row),row.status]));const incoming=payload.statusUnavailable?payload.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):payload.records;pending=preview(saved,incoming);for(const c of pending){const label=document.createElement('label');label.className='item';const check=document.createElement('input');check.type='checkbox';check.disabled=!['new','changed'].includes(c.kind);check.checked=!check.disabled;check.dataset.id=c.id;label.append(check,document.createTextNode(`${c.kind}: ${c.row.company} · ${c.row.position} / ${c.old?.status||''}${c.kind==='changed'?' → ':''}${c.row.status}`));$('preview').append(label);}message(`${pending.length}개 · ${(payload.limit||'화면에 보이는 항목만 표시합니다.')}`);$('confirm').disabled=!pending.some(c=>['new','changed'].includes(c.kind));}
 
@@ -74,31 +90,37 @@ function renderCollectionProgress(job,batch){
   const allKnown=stages.length===batch.platforms.length&&stages.every(stage=>Number.isSafeInteger(stage.plannedTotal)&&stage.plannedTotal>=stage.records.length&&stage.plannedTotal>=0);
   if(allKnown){const sum=stages.reduce((sum,stage)=>sum+stage.plannedTotal,0);bar.max=Math.max(1,sum);bar.value=rows.length;$('collectionCount').textContent=`${rows.length} / ${sum}건 · 새 기록 수집`;}else {bar.max=batch.platforms.length;bar.value=stages.length;}
  }
- $('collectionSummary').textContent=stages.map(stage=>`${platformNames[stage.platform]} ${stage.status==='done'?stage.records.length+'건'+(stage.stopReason?' · 기존 이력에서 종료':''):stage.status==='error'?'실패: '+stage.error:'중지'}`).join(' / ')||(known?'기존 이력을 만나면 전체 건수에 도달하기 전에 종료될 수 있습니다.':'사이트에서 전체 건수를 제공하지 않으면 수집 건수만 표시합니다.');
+ $('collectionSummary').textContent=stages.map(stage=>`${platformNames[stage.platform]} ${stage.status==='done'?stage.records.length+'건'+(stage.stopReason?' · 기존 이력에서 종료':''):stage.status==='error'?'실패: '+stage.error:stage.records.length+'건 보관 · 중지'}`).join(' / ')||(known?'기존 이력을 만나면 전체 건수에 도달하기 전에 종료될 수 있습니다.':'사이트에서 전체 건수를 제공하지 않으면 수집 건수만 표시합니다.');
 }
 async function refreshNavigation(){
  if(!chrome.storage.session)return;
  const {navigationJob:job,platformBatch:batch}=await chrome.storage.session.get(['navigationJob','platformBatch']);
  const relevantBatch=batch&&(!job||job.batchId===batch.id||batch.status==='running'||batch.updatedAt>=job.updatedAt)?batch:null;
- const busy=startingPlatform||saving||relevantBatch?.status==='running'||['running','awaitingOverlapDecision','uploading'].includes(job?.status);
+ const busy=startingPlatform||saving||['running','stopping'].includes(relevantBatch?.status)||['running','stopping','awaitingOverlapDecision','uploading'].includes(job?.status);
+ $('clear').disabled=busy;
  for(const [id] of platformButtons)$(id).disabled=busy;
  $('collectSelected').disabled=busy||!selectedPlatforms().length;
  renderCollectionProgress(job,relevantBatch);
- if(!job){$('navigate').disabled=busy;$('stopNavigation').disabled=relevantBatch?.status!=='running';$('navigationStatus').textContent=relevantBatch?.error|| (relevantBatch?.status==='running'?'수집 준비 중입니다.':'');return;}
+ if(!job){
+  $('navigate').disabled=busy;$('stopNavigation').disabled=relevantBatch?.status!=='running';$('navigationStatus').textContent=relevantBatch?.error|| (relevantBatch?.status==='running'?'수집 준비 중입니다.':'');
+  if(!busy){const storageKey=await currentStorageKey();const resultId='collected:'+storageKey;if(renderedJob!==resultId){const records=await collectedPreview([],storageKey);renderedJob=resultId;if(records.length){pending=[];$('preview').replaceChildren();await showPayload({records,limit:'이전에 수집한 기록입니다. 확인 후 웹앱에 저장할 수 있습니다.'});}}}
+  return;
+ }
  const waiting=job.status==='awaitingOverlapDecision';
  const collecting=waiting||job.status==='running';
  $('navigate').disabled=busy;
  $('scan').disabled=busy;
  $('stopNavigation').disabled=!collecting&&relevantBatch?.status!=='running';
  if(relevantBatch){
-  if(relevantBatch.status==='running'){$('navigationStatus').textContent='선택한 사이트를 순서대로 수집하고 있습니다. 팝업을 닫아도 계속됩니다.';return;}
-  $('navigationStatus').textContent=relevantBatch.error|| (relevantBatch.status==='stopped'?'수집을 중지했습니다. 완료한 사이트의 기록은 저장할 수 있습니다.':'선택한 사이트의 수집을 마쳤습니다. 결과를 확인하고 저장하세요.');
+  if(['running','stopping'].includes(relevantBatch.status)){$('navigationStatus').textContent=relevantBatch.status==='stopping'?'중지 전까지 수집한 기록을 보관하고 있습니다.':'선택한 사이트를 순서대로 수집하고 있습니다. 팝업을 닫아도 계속됩니다.';return;}
+  $('navigationStatus').textContent=relevantBatch.error|| (relevantBatch.status==='stopped'?'수집을 중지했습니다. 그때까지 읽은 기록은 확장에 보관했습니다.':'선택한 사이트의 수집을 마쳤습니다. 결과를 확장에 보관했습니다.');
   const resultId=relevantBatch.id+':'+relevantBatch.status;
   if(!saving&&renderedJob!==resultId){
    if(relevantBatch.collectionStorageKey!==await currentStorageKey())throw Error('수집을 시작한 계정으로 다시 연결한 뒤 결과를 확인하세요.');
    const records=relevantBatch.stages.flatMap(stage=>stage.records);
    if(job.batchId===relevantBatch.id&&job.status==='done'&&!relevantBatch.stages.some(stage=>stage.platform===job.platform))records.push(...job.records);
-   pending=[];$('preview').replaceChildren();await showPayload({records,limit:'선택한 사이트 수집 결과 · 확인 후 저장하세요.'});renderedJob=resultId;
+   const review=await collectedPreview(records,relevantBatch.collectionStorageKey);
+   pending=[];$('preview').replaceChildren();renderedJob=resultId;await showPayload({records:review,limit:'수집 결과는 확장에 보관했습니다. 이전 미저장 기록을 포함해 확인 후 웹앱에 저장하세요.'});
   }
   return;
  }
@@ -107,9 +129,10 @@ async function refreshNavigation(){
   return;
  }
  $('navigationStatus').textContent=job.status==='uploading'?'수집한 지원이력 자동 업로드 중…':job.uploaded?'지원이력 자동 업로드 완료':job.status==='running'?`${job.visited.length}페이지 · ${job.records.length}건 수집 중.${job.detailProgress?' '+job.detailProgress.page+'페이지 공고 링크 '+job.detailProgress.index+'/'+job.detailProgress.total+' 확인 중.':''} 팝업을 닫아도 계속됩니다.`:job.status==='done'?(job.stopReason||`${job.visited.length}페이지 이동 수집 완료`):job.error||'이동 수집을 중지했습니다.';
- if(!saving&&!job.webapp?.autoUpload&&job.status==='done'&&renderedJob!==String(job.updatedAt)){
+ if(!saving&&!job.webapp?.autoUpload&&['done','stopped'].includes(job.status)&&renderedJob!==String(job.updatedAt)){
   if(job.collectionStorageKey&&job.collectionStorageKey!==await currentStorageKey())throw Error('수집을 시작한 계정으로 다시 연결한 뒤 결과를 확인하세요.');
-  renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records:job.records,limit:job.stopReason||job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.'});
+  const records=job.stopAtOverlap?await collectedPreview(job.records,job.collectionStorageKey):job.records;
+  renderedJob=String(job.updatedAt);pending=[];$('preview').replaceChildren();await showPayload({records,limit:job.stopReason||(job.status==='stopped'?'중지 전까지 수집한 기록을 보관했습니다. 확인 후 저장하세요.':job.visited.length+'페이지 이동 수집 완료 · 선택 후 저장하세요.')});
  }
 }
 $('navigate').onclick=async()=>{try{

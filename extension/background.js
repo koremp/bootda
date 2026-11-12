@@ -1,4 +1,4 @@
-import {localRecordsKey} from './local-records.mjs';
+import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from './local-records.mjs';
 import {preview, merge, key, clean} from './core.mjs';
 import {jobplanetCompanyUrl,readJobplanetPage,readJobplanetSearchSelection,readJobplanetReviewCount,jobplanetQueries} from './jobplanet-lookup.js';
 
@@ -12,7 +12,7 @@ async function revokeLegacyHostAccess(){
 revokeLegacyHostAccess().catch(()=>{});
 
 const jobKey='navigationJob';
-const activeCollectionStates=['running','awaitingOverlapDecision','uploading'];
+const activeCollectionStates=['running','awaitingOverlapDecision','uploading','stopping'];
 const collectedCompanyNames=rows=>[...new Set(rows.map(row=>String(row.company||'').normalize('NFKC').trim().toLowerCase()).filter(Boolean))];
 const collectedCompanyCount=rows=>collectedCompanyNames(rows).length;
 const allowed=url=>{try{const u=new URL(url);return u.protocol==='https:'&&((['www.saramin.co.kr','saramin.co.kr'].includes(u.hostname)&&/^\/zf_user\/persons\/apply-status-list(?:\/page\/\d+)?\/?$/.test(u.pathname))||(['www.wanted.co.kr','wanted.co.kr'].includes(u.hostname)&&/^\/status\/applications\/applied\/?$/.test(u.pathname))||(['www.jobkorea.co.kr','jobkorea.co.kr'].includes(u.hostname)&&/^\/User\/ApplyMng\/?$/i.test(u.pathname)));}catch{return false;}};
@@ -20,9 +20,23 @@ const pageId=url=>{const u=new URL(url);return u.pathname.match(/\/page\/(\d+)/)
 let queue=Promise.resolve();
 function serial(work){const result=queue.then(work);queue=result.catch(()=>{});return result;}
 async function save(job){
+ if(job.stopAtOverlap&&['done','stopped'].includes(job.status))await syncSerial(()=>rememberCollectedRecords(job));
  await chrome.storage.session.set({[jobKey]:job});
  if(job.batchId&&['done','error','stopped'].includes(job.status))
   serial(()=>advancePlatformBatch(job)).catch(error=>finishPlatformBatch(error));
+}
+function distinctRecords(records){return [...new Map(records.map(row=>[key(row),row])).values()];}
+async function rememberCollectedRecords(job){
+ const storageKey=job.collectionStorageKey;
+ const cacheKey=collectedRecordsKey(storageKey);
+ const partialKey=partialCollectedRecordsKey(storageKey);
+ const saved=await chrome.storage.local.get([cacheKey,partialKey]);
+ const cached=saved[cacheKey]??[];
+ if(!Array.isArray(cached))throw Error('이전 수집 결과를 확인할 수 없습니다. 기존 데이터를 보존합니다.');
+ const partial={...(saved[partialKey]??{})};
+ if(job.status==='done')delete partial[job.platform];
+ else partial[job.platform]=[...new Set([...(partial[job.platform]||[]),...job.records.map(row=>key(row))])];
+ await chrome.storage.local.set({[cacheKey]:distinctRecords([...cached,...job.records]),[partialKey]:partial});
 }
 async function finishPlatformBatch(error){
  const {platformBatch:batch}=await chrome.storage.session.get('platformBatch');
@@ -33,7 +47,7 @@ async function advancePlatformBatch(job){
  if(batch?.status!=='running'||batch.id!==job.batchId||batch.index!==job.batchIndex)return;
  const {navigationJob:current}=await chrome.storage.session.get(jobKey);
  if(current?.batchId!==batch.id||current.batchIndex!==batch.index||!['done','error','stopped'].includes(current.status))return;
- const stages=[...batch.stages,{platform:job.platform,status:job.status,records:job.status==='done'?job.records:[],plannedTotal:job.plannedTotal??null,stopReason:job.stopReason,error:job.error}];
+ const stages=[...batch.stages,{platform:job.platform,status:job.status,records:['done','stopped'].includes(job.status)?job.records:[],plannedTotal:job.plannedTotal??null,stopReason:job.stopReason,error:job.error}];
  const next={...batch,stages,index:batch.index+1,updatedAt:Date.now()};
  if(job.status==='stopped'||next.index===batch.platforms.length){
   await chrome.storage.session.set({platformBatch:{...next,status:job.status==='stopped'?'stopped':'done'}});return;
@@ -57,7 +71,9 @@ async function kickNavigation(kick){
 async function fail(error){const {navigationJob:job}=await chrome.storage.session.get(jobKey);if(activeCollectionStates.includes(job?.status))await save({...job,status:'error',error:error.message||String(error),records:[],detailProgress:null});}
 async function stopCollection(job){
  const stopReason=job.status==='awaitingOverlapDecision'?'기존 지원이력과 겹치는 항목을 발견해 사용자가 수집을 중지했습니다. 이 플랫폼에서 이번에 확인한 새 이력은 업로드하지 않았습니다.':undefined;
- await save({...job,status:'stopped',stopReason,records:[],detailProgress:null,updatedAt:Date.now()});
+ const records=job.stopAtOverlap?distinctRecords([...job.records,...(job.partialRecords||[])]):[];
+ await chrome.storage.session.set({[jobKey]:{...job,status:'stopping'}});
+ await save({...job,status:'stopped',stopReason,records,partialRecords:[],detailProgress:null,updatedAt:Date.now()});
  if(job.webapp?.autoUpload){try{await chrome.tabs.remove(job.tabId);}catch{}}
  if(stopReason&&job.webapp){
   try{
@@ -99,6 +115,8 @@ async function collect(tabId){
    rows=rows.slice(0,index);stopAtOverlap=true;
    job.stopReason='기존 지원이력을 만나 수집을 마쳤습니다. 새 기록만 확인 후 저장하세요.';
   }
+  const seenIds=new Set(job.seenIds),seenFallbacks=new Set(job.seenFallbackKeys);
+  rows=rows.filter(row=>!seenIds.has(clean(row.applicationId))&&!seenFallbacks.has(key({...row,applicationId:''})));
  }else if(job.existingIds){
   rows=[...rows].sort((a,b)=>(b.appliedAt||'').localeCompare(a.appliedAt||''));
   if(rows[0]?.appliedAt&&job.oldestDate&&rows[0].appliedAt>job.oldestDate)
@@ -128,7 +146,7 @@ async function collect(tabId){
    const row=rows[index];
    const current=await chrome.storage.session.get(jobKey);
    if(current.navigationJob?.status!=='running')return;
-   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
+   await save({...job,partialRecords:rows.slice(0,index),updatedAt:Date.now(),detailProgress:{page:currentPage,index,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
    const [detail]=await chrome.scripting.executeScript({target:{tabId},func:async id=>enrichWantedApplication(id),args:[row.applicationId]});
    const latest=await chrome.storage.session.get(jobKey);
    if(latest.navigationJob?.status!=='running')return;
@@ -137,7 +155,7 @@ async function collect(tabId){
    let posting;try{posting=new URL(detail.result.url);}catch{throw Error('공고 링크 수집 결과가 없습니다.');}
    if(posting.protocol!=='https:'||!['www.wanted.co.kr','wanted.co.kr'].includes(posting.hostname)||posting.port||posting.username||posting.password||!/^\/wd\/\d+\/?$/.test(posting.pathname))throw Error('허용되지 않은 원티드 공고 링크입니다.');
    row.url='https://www.wanted.co.kr'+posting.pathname.replace(/\/$/,'');
-   await save({...job,updatedAt:Date.now(),detailProgress:{page:currentPage,index:index+1,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
+   await save({...job,partialRecords:rows.slice(0,index+1),updatedAt:Date.now(),detailProgress:{page:currentPage,index:index+1,total:rows.length,companies:collectedCompanyCount([...job.records,...rows]),companyNames:collectedCompanyNames([...job.records,...rows])}});
   }
  }
  const records=new Map(job.records.map(row=>[row.applicationId,row]));
@@ -147,7 +165,7 @@ async function collect(tabId){
  if(job.existingIds)pending.sort((a,b)=>Number(pageId(a))-Number(pageId(b)));
  const next=pending.shift();
  if(next&&visited.length>=100)throw Error('100페이지 제한입니다. 조회 기간을 나눠주세요.');
- const updated={...job,detailProgress:null,records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':job.webapp?.autoUpload?'uploading':'done',updatedAt:Date.now()};
+ const updated={...job,detailProgress:null,partialRecords:[],records:[...records.values()],visited,pending,expected:next||tab.url,status:next?'running':job.webapp?.autoUpload?'uploading':'done',updatedAt:Date.now()};
  const {navigationJob:latestJob}=await chrome.storage.session.get(jobKey);
  if(latestJob?.status!=='running'||latestJob.tabId!==tabId)return;
  await save(updated);
@@ -177,9 +195,16 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(message.type==='stopNavigation'){
   (async()=>{
    const {platformBatch:batch}=await chrome.storage.session.get('platformBatch');
-   if(batch?.status==='running')await chrome.storage.session.set({platformBatch:{...batch,status:'stopped',updatedAt:Date.now()}});
+   if(batch?.status==='running')await chrome.storage.session.set({platformBatch:{...batch,status:'stopping',updatedAt:Date.now()}});
    const {navigationJob:job}=await chrome.storage.session.get(jobKey);
-   return ['running','awaitingOverlapDecision'].includes(job?.status)?stopCollection(job):{ok:true};
+   const result=['running','awaitingOverlapDecision'].includes(job?.status)?await stopCollection(job):{ok:true};
+   const {platformBatch:latestBatch,navigationJob:latestJob}=await chrome.storage.session.get(['platformBatch',jobKey]);
+   if(latestBatch?.status==='stopping'){
+    const stages=[...latestBatch.stages];
+    if(latestJob?.batchId===latestBatch.id&&latestJob.batchIndex===stages.length&&['done','stopped'].includes(latestJob.status))stages.push({platform:latestJob.platform,status:latestJob.status,records:latestJob.records,plannedTotal:latestJob.plannedTotal??null,stopReason:latestJob.stopReason});
+    await chrome.storage.session.set({platformBatch:{...latestBatch,stages,status:'stopped',updatedAt:Date.now()}});
+   }
+   return result;
   })().then(respond,error=>respond({error:error.message||String(error)}));return true;
  }
  if(message.type!=='startNavigation'&&message.type!=='startPlatformNavigation'&&message.type!=='startPlatformBatch')return;
@@ -252,6 +277,10 @@ async function startPopupPlatform(platform,batch){
  const saved=await chrome.storage.local.get(collectionStorageKey);
  let existing=saved[collectionStorageKey]??[];
  if(!Array.isArray(existing))throw Error('저장 기록 형식을 확인해주세요. 기존 기록은 유지됩니다.');
+ const cacheKey=collectedRecordsKey(collectionStorageKey);
+ const cached=(await chrome.storage.local.get(cacheKey))[cacheKey]??[];
+ if(!Array.isArray(cached))throw Error('이전 수집 결과를 확인할 수 없습니다. 기존 데이터를 보존합니다.');
+ existing=[...existing,...cached];
  if(connection){
   const account=await appRequest(connection,'/api/applications');
   if(account.userId!==connection.userId||!Array.isArray(account.records))throw Error('연결 계정을 확인하지 못했습니다. 계정을 다시 연결해주세요.');
@@ -263,15 +292,21 @@ async function startPopupPlatform(platform,batch){
   if(current?.id!==batch.id||current.status!=='running'||current.index!==batch.index)return {ok:true};
  }
  const platformRecords=existing.filter(row=>row.source===platform);
- const existingIds=platformRecords.map(row=>clean(row.applicationId)).filter(Boolean);
- const existingFallbackKeys=platformRecords.filter(row=>!clean(row.applicationId)).map(row=>key({...row,applicationId:''}));
+ const partialKey=partialCollectedRecordsKey(collectionStorageKey);
+ const partial=(await chrome.storage.local.get(partialKey))[partialKey]??{};
+ const partialKeys=new Set(partial[platform]||[]);
+ const completedRecords=platformRecords.filter(row=>!partialKeys.has(key(row)));
+ const existingIds=completedRecords.map(row=>clean(row.applicationId)).filter(Boolean);
+ const existingFallbackKeys=completedRecords.filter(row=>!clean(row.applicationId)).map(row=>key({...row,applicationId:''}));
+ const seenIds=platformRecords.map(row=>clean(row.applicationId)).filter(Boolean);
+ const seenFallbackKeys=platformRecords.filter(row=>!clean(row.applicationId)).map(row=>key({...row,applicationId:''}));
  const url=applicationPages[platform];
  const tab=await chrome.tabs.create({url,active:false});
  if(batch){
   const {platformBatch:current}=await chrome.storage.session.get('platformBatch');
   if(current?.id!==batch.id||current.status!=='running'){try{await chrome.tabs.remove(tab.id);}catch{}return {ok:true};}
  }
- await save({status:'running',platform,tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],stopAtOverlap:true,collectionStorageKey,existingIds,existingFallbackKeys,...(batch?{batchId:batch.id,batchIndex:batch.index}:{}),updatedAt:Date.now()});
+ await save({status:'running',platform,tabId:tab.id,origin:new URL(url).origin,expected:url,records:[],visited:[],pending:[],stopAtOverlap:true,collectionStorageKey,existingIds,existingFallbackKeys,seenIds,seenFallbackKeys,...(batch?{batchId:batch.id,batchIndex:batch.index}:{}),updatedAt:Date.now()});
  await chrome.alarms.create('navigationWatchdog',{periodInMinutes:1});
  return {ok:true,kick:{tabId:tab.id,url,currentUrl:tab.status==='complete'?url:''}};
 }
@@ -419,7 +454,11 @@ async function handleSyncMessage(message){
   const incoming=message.preserveStatus?message.records.map(row=>({...row,status:statuses.get(key(row))||row.status})):message.records;
   const changes=preview(saved,incoming);
   const records=changes.filter(c=>c.kind!=='duplicate').map(c=>c.row);
-  const updates={[storageKey]:merge(saved,changes)};
+  const cacheKey=collectedRecordsKey(storageKey);
+  const cached=(await chrome.storage.local.get(cacheKey))[cacheKey]??[];
+  if(!Array.isArray(cached))throw Error('이전 수집 결과를 확인할 수 없습니다. 기존 데이터를 보존합니다.');
+  const approvedKeys=new Set(records.map(row=>key(row)));
+  const updates={[storageKey]:merge(saved,changes),[cacheKey]:cached.filter(row=>!approvedKeys.has(key(row)))};
   if(connection){
    if(!syncOrigins.includes(connection.origin)||!connection.userId)throw Error('연결 계정을 다시 확인해주세요.');
    if(!Array.isArray(outbox)||outbox.length>=100)throw Error('전송 대기 목록을 확인하고 재시도하세요.');

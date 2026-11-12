@@ -22,14 +22,14 @@
 </div>
 <p id="navigationStatus" role="status"></p>
 <button id="stopNavigation" disabled aria-describedby="stopTip" title="페이지 이동 수집을 중지하고 아직 저장하지 않은 수집 결과를 버립니다.">이동 수집 중지</button>
-<p id="stopTip" class="tip">팝업을 닫아도 수집은 계속됩니다. 중지하면 이번 수집 결과만 취소됩니다.</p>
+<p id="stopTip" class="tip">팝업을 닫아도 수집은 계속됩니다. 중지해도 그때까지 읽은 기록은 확장에 보관됩니다.</p>
 </section>
 <details id="usageGuide" class="guide" open>
 <summary>처음 사용하시나요? 사용 순서 보기</summary>
 <ol>
 <li><strong>채용 사이트에 로그인하세요.</strong> 가져올 지원 이력이 있는 계정으로 로그인합니다.</li>
 <li><strong>수집할 사이트를 체크하고 수집하기를 누르세요.</strong> 선택한 사이트를 순서대로 수집합니다.</li>
-<li><strong>수집이 끝나면 결과를 확인하세요.</strong> 팝업을 다시 열고 저장할 항목을 선택합니다.</li>
+<li><strong>수집한 기록은 확장에 자동 보관됩니다.</strong> 중지한 경우에도 처리한 기록을 남기며, 다시 수집하면 이미 읽은 항목은 건너뜁니다.</li>
 <li><strong>선택 항목 저장 및 동기화를 누르세요.</strong> 붙다 계정이 연결되어 있으면 웹앱에도 저장됩니다.</li>
 </ol>
 <p>수집 중에는 열린 지원내역 탭을 조작하지 마세요. 다른 사이트의 이력도 같은 방법으로 가져올 수 있습니다.</p>
@@ -66,9 +66,9 @@
 <details class="storage-tools">
 <summary>백업과 저장 기록 관리</summary>
 <button id="export" aria-describedby="exportTip" title="확장에 저장된 기록을 JSON 파일로 내려받습니다.">저장 기록 JSON 내보내기</button>
-<p id="exportTip" class="tip">백업하거나 웹앱의 JSON 가져오기에 사용하세요. 아직 저장하지 않은 미리보기는 포함되지 않습니다.</p>
+<p id="exportTip" class="tip">저장한 기록과 자동 보관한 수집 결과를 JSON으로 내려받습니다. 웹앱의 JSON 가져오기에도 사용할 수 있습니다.</p>
 <button id="clear" aria-describedby="clearTip" title="확장에 저장된 기록만 삭제합니다. 삭제 전 확인 창이 열립니다.">확장 저장 기록 삭제</button>
-<p id="clearTip" class="tip">필요한 기록은 먼저 내보내세요. 웹앱 기록과 전송 대기 내역은 삭제되지 않습니다.</p>
+<p id="clearTip" class="tip">저장한 기록과 자동 보관한 수집 결과를 삭제합니다. 필요한 기록은 먼저 내보내세요. 웹앱 기록과 전송 대기 내역은 유지됩니다.</p>
 </details>
 <dialog id="syncDialog"><h3>저장 기록을 동기화할까요?</h3><p id="syncDescription"></p><p>확장에 저장된 모든 기록을 선택한 계정으로 전송합니다. 기존 웹앱 상태는 유지합니다.</p><button id="cancelSync">취소</button><button id="confirmSync">동기화</button></dialog>
 <dialog id="clearDialog"><h3>확장 저장 기록을 삭제할까요?</h3><p>웹앱 기록과 전송 대기 내역은 삭제되지 않습니다.</p><button id="cancelClear">취소</button><button id="confirmClear">삭제하기</button></dialog>

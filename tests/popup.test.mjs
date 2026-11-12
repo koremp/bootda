@@ -1,4 +1,4 @@
-import {localRecordsKey} from '../extension/local-records.mjs';
+import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from '../extension/local-records.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -8,7 +8,7 @@ const popupCode=readFileSync(new URL('../extension/popup.js',import.meta.url),'u
 const extractCode=readFileSync(new URL('../extension/extract.js',import.meta.url),'utf8');
 function setup(results,{storage={},tabs=[{id:1}]}={}){
  const w=new JSDOM(readFileSync(new URL('../extension/popup.html',import.meta.url),'utf8'),{url:'https://extension.test',runScripts:'outside-only'}).window;
- w.localRecordsKey=localRecordsKey;w.preview=preview;w.merge=merge;w.key=key;w.eval(extractCode);let writes=0;
+ w.localRecordsKey=localRecordsKey;w.collectedRecordsKey=collectedRecordsKey;w.partialCollectedRecordsKey=partialCollectedRecordsKey;w.preview=preview;w.merge=merge;w.key=key;w.eval(extractCode);let writes=0;
  w.chrome={runtime:{getManifest:()=>({version:'1.1.1'})},tabs:{query:async()=>tabs},scripting:{executeScript:async params=>typeof results==='function'?results(params):results},storage:{local:{get:async()=>storage,set:async()=>{writes++;}}}};
  w.eval(popupCode);return {w,writes:()=>writes};
 }
@@ -53,6 +53,22 @@ test('completed batch shows a combined preview and retains an early-stop progres
  assert.equal(w.document.querySelectorAll('#preview input').length,2);
  assert.equal(w.document.getElementById('collectionBar').value,2);assert.equal(w.document.getElementById('collectionBar').max,30);
  assert.match(w.document.getElementById('collectionSummary').textContent,/기존 이력에서 종료/);w.close();
+});
+test('previous unapproved records remain reviewable after a repeat collection finds no new rows',async()=>{
+ const row={source:'saramin',applicationId:'a',company:'이전수집회사',position:'개발'};
+ const {w}=setup([],{storage:{[collectedRecordsKey('records')]:[row]}});
+ const batch={id:'repeat',platforms:['saramin'],index:1,status:'done',collectionStorageKey:'records',stages:[{platform:'saramin',status:'done',records:[],stopReason:'기존 지원이력'}]};
+ w.chrome.storage.session={get:async()=>({platformBatch:batch,navigationJob:{batchId:'repeat',batchIndex:0,platform:'saramin',status:'done',records:[],visited:[]}})};
+ await w.eval('refreshNavigation()');
+ assert.match(w.document.getElementById('preview').textContent,/이전수집회사/);
+ assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
+});
+test('collected records can be restored for approval after session progress is gone',async()=>{
+ const {w}=setup([],{storage:{[collectedRecordsKey('records')]:[{source:'wanted',applicationId:'1',company:'복원회사',position:'개발'}]}});
+ w.chrome.storage.session={get:async()=>({})};
+ await w.eval('refreshNavigation()');
+ assert.match(w.document.getElementById('preview').textContent,/복원회사/);
+ assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
 });
 test('null, missing and malformed injection results show useful error without saving',async()=>{
  for(const result of [[{result:null}],[],[{result:{records:null}}]]){const {w,writes}=setup(result);await w.document.getElementById('scan').onclick();assert.match(w.document.getElementById('message').textContent,/수집 결과를 받지 못했습니다/);assert.ok(w.document.getElementById('confirm').disabled);assert.equal(writes(),0);w.close();}

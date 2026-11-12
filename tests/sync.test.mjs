@@ -1,4 +1,4 @@
-import {localRecordsKey} from '../extension/local-records.mjs';
+import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from '../extension/local-records.mjs';
 import {preview,merge,key} from '../extension/core.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,11 +10,20 @@ function setup(webOrigin='http://127.0.0.1:3000'){
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.5.0'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>({})},local:{get:async()=>structuredClone(state),set:async values=>Object.assign(state,structuredClone(values)),remove:async name=>{delete state[name]}}},tabs:{query:async()=>offline?[]:[{id:7,url:webOrigin+'/'}],onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener(){}}},alarms:{create:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}},scripting:{executeScript:async({args})=>{const [path,body]=args;if(path==='/api/account')return [{result:{userId:loggedIn,email:loggedIn+'@test',databaseUrl}}];if(body.expectedUserId!==loggedIn)return [{result:{error:'로그인 계정이 변경되었습니다.'}}];sent.push(body);return [{result:{result:{inserted:body.records.length},userId:loggedIn}}];}}};
  chrome.identity={getRedirectURL:path=>'https://'+'a'.repeat(32)+'.chromiumapp.org/'+path,launchWebAuthFlow:async options=>authFlow?authFlow(options):chrome.identity.getRedirectURL('callback')+'?ok=1&state='+new URL(options.url).searchParams.get('state')};
  const directFetch=async(url,options)=>{direct.push({url,options});if(offline)throw Error('offline');if(url.endsWith('/api/account'))return {ok:true,json:async()=>({userId:loggedIn,email:loggedIn+'@test',databaseUrl})};const body=JSON.parse(options.body);if(body.expectedUserId!==loggedIn)return {ok:false,status:409,json:async()=>({error:'account changed'})};sent.push(body);return {ok:true,json:async()=>({userId:loggedIn,result:{inserted:body.records.length}})};};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,preview,merge,key,structuredClone,chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID},AbortController,setTimeout,clearTimeout,fetch:directFetch});
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey,preview,merge,key,structuredClone,chrome,URL,Date,Map,Error,TextEncoder,crypto:{randomUUID},AbortController,setTimeout,clearTimeout,fetch:directFetch});
  return {state,sent,listeners,direct,setAuthFlow:value=>authFlow=value,setDatabase:value=>databaseUrl=value,setUser:user=>loggedIn=user,setOffline:value=>offline=value,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const row={source:'saramin',applicationId:'100',company:'샘플',position:'개발',status:'지원완료'};
 const origin='http://127.0.0.1:3000';
+test('approval moves only selected collected records into saved history and keeps the others for review',async()=>{
+ const t=setup();const other={...row,applicationId:'200',company:'다른회사'};
+ t.state[collectedRecordsKey('records')]=[row,other];
+ t.state[partialCollectedRecordsKey('records')]={saramin:[key(row)]};
+ assert.equal((await t.send({type:'saveApproved',records:[row]})).localOnly,true);
+ assert.equal(t.state.records[0].applicationId,'100');
+ assert.deepEqual(t.state[collectedRecordsKey('records')].map(row=>row.applicationId),['200']);
+ assert.equal(t.state[partialCollectedRecordsKey('records')].saramin[0],key(row));
+});
 test('extension Google login connects and imports without a web-app tab or auth tokens',async()=>{
  const t=setup();
  const response=await t.send({type:'extensionLogin',origin});

@@ -57,6 +57,8 @@ try {
   await page.waitForFunction(() => document.getElementById('collectionCount').textContent === '15 / 100건');
   await checkLayout();
   await page.screenshot({ path: fileURLToPath(new URL('../test-results/popup-progress.png', import.meta.url)) });
+  await page.evaluate(() => { chrome.storage.session.get = async () => ({}); });
+  await page.waitForFunction(() => !document.getElementById('clear').disabled);
   await page.locator('#usageGuide > summary').click();
   await page.locator('#manageConnection').click();
   await page.locator('.storage-tools > summary').click();
