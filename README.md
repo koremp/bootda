@@ -51,7 +51,7 @@ pnpm start
 
 ## Chrome 확장
 
-현재 확장 소스 버전은 **1.11.35**입니다. 웹앱 배포 및 [인증 URL 설정](AUTH_SETUP.md)이 필요합니다.
+현재 확장 소스 버전은 **1.11.36**입니다. 웹앱 배포 및 [인증 URL 설정](AUTH_SETUP.md)이 필요합니다.
 
 1. Chrome의 `chrome://extensions`에서 개발자 모드를 켭니다.
 2. **압축해제된 확장 프로그램 로드**로 이 저장소의 `extension` 폴더를 선택합니다.

@@ -101,7 +101,13 @@ function renderCollectionProgress(job,batch){
  }
  $('collectionSummary').textContent=stages.map(stage=>`${platformNames[stage.platform]} ${stage.status==='done'?stage.records.length+'건'+(stage.stopReason?' · 기존 이력에서 종료':''):stage.status==='error'?'실패: '+stage.error:stage.records.length+'건 보관 · 중지'}`).join(' / ')||(known?'기존 이력을 만나면 전체 건수에 도달하기 전에 종료될 수 있습니다.':'사이트에서 전체 건수를 제공하지 않으면 수집 건수만 표시합니다.');
 }
-async function refreshNavigation(){
+let navigationRefresh=Promise.resolve();
+function refreshNavigation(){
+ const next=navigationRefresh.then(updateNavigation);
+ navigationRefresh=next.catch(()=>{});
+ return next;
+}
+async function updateNavigation(){
  if(!chrome.storage.session)return;
  const {navigationJob:job,platformBatch:batch}=await chrome.storage.session.get(['navigationJob','platformBatch']);
  const relevantBatch=batch&&(!job||job.batchId===batch.id||batch.status==='running'||batch.updatedAt>=job.updatedAt)?batch:null;

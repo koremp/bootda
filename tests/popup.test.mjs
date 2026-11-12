@@ -70,6 +70,14 @@ test('collected records can be restored for approval after session progress is g
  assert.match(w.document.getElementById('preview').textContent,/복원회사/);
  assert.equal(w.document.getElementById('confirm').disabled,false);w.close();
 });
+test('simultaneous progress updates render each collected row only once',async()=>{
+ const row={source:'saramin',applicationId:'a',company:'동시완료회사',position:'개발'};
+ const {w}=setup([],{storage:{[collectedRecordsKey('records')]:[row]}});
+ const batch={id:'simultaneous',platforms:['saramin'],index:1,status:'done',collectionStorageKey:'records',stages:[{platform:'saramin',status:'done',records:[row]}]};
+ w.chrome.storage.session={get:async()=>({platformBatch:batch,navigationJob:{batchId:batch.id,batchIndex:0,platform:'saramin',status:'done',records:[row],visited:[]}})};
+ await Promise.all([w.eval('refreshNavigation()'),w.eval('refreshNavigation()')]);
+ assert.equal(w.document.querySelectorAll('#preview input').length,1);w.close();
+});
 test('CSV download includes stopped results, preserves saved edits, and excludes other accounts',async()=>{
  const row={source:'saramin',applicationId:'a',company:'=회사',position:'개발',notes:'기존 메모'};
  const stopped={...row,applicationId:'b',company:'중지 전 수집',notes:'미저장'};
