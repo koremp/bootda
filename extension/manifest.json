@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "붙다 · BootDa",
-  "version": "1.11.30",
-  "description": "지원내역을 수집·승인하고 연결한 웹앱 계정의 Supabase DB에 동기화합니다.",
+  "version": "1.11.31",
+  "description": "원티드·잡코리아·사람인의 지원 이력을 수집하고 붙다 웹앱에서 한곳에 관리하세요.",
   "permissions": [
     "activeTab",
     "scripting",
