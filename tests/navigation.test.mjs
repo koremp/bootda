@@ -1,18 +1,192 @@
 import {preview,merge,key,clean} from '../extension/core.mjs';
+import {localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey} from '../extension/local-records.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {randomUUID} from 'node:crypto';
 function setup(jobkorea=false,wanted=false){
  const state={},listeners={};let tab={id:1,status:'complete',url:wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=3&offset=20&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05':'https://www.saramin.co.kr/zf_user/persons/apply-status-list'};const moves=[];
  const row={applicationId:'1',company:'샘플',position:'개발',status:'지원완료'};
  const next=wanted?'https://www.wanted.co.kr/status/applications/applied?q=dev&page=2&offset=10&limit=10':jobkorea?'https://www.jobkorea.co.kr/User/ApplyMng?From_Dt=2026-08-05&Page=2':'https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2?page=1';
  const chrome={runtime:{id:'test',getManifest:()=>({version:'1.4.1'}),onMessage:{addListener:f=>listeners.message=f}},storage:{session:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,structuredClone(value))}},tabs:{get:async()=>tab,update:async(id,{url})=>{moves.push(url);tab={...tab,url};},onUpdated:{addListener:f=>listeners.updated=f},onRemoved:{addListener:f=>listeners.removed=f}},scripting:{executeScript:async request=>request.files?[]:[{result:{payload:{records:tab.url===next?[row,{...row,applicationId:'2'}]:[row]},links:tab.url===next?[]:[next]}}]},alarms:{create:async()=>{},clear:async()=>{},onAlarm:{addListener:f=>listeners.alarm=f}}};
  chrome.runtime.onInstalled={addListener:f=>listeners.installed=f};
- vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error});
- return {state,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
+ chrome.tabs.group=async()=>100;
+ chrome.tabGroups={update:async()=>({})};
+ const localState={};chrome.storage.local={get:async()=>structuredClone(localState),set:async values=>Object.assign(localState,structuredClone(values))};
+ vm.runInNewContext(readFileSync(new URL('../extension/background.js',import.meta.url),'utf8').replace(/^(?:import .*;\r?\n)+/,''),{localRecordsKey,collectedRecordsKey,partialCollectedRecordsKey,preview,merge,key,clean,structuredClone,chrome,URL,Date,Map,Error,crypto:{randomUUID}});
+ return {state,localState,listeners,moves,chrome,send:message=>new Promise(resolve=>listeners.message(message,{id:'test'},resolve))};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+test('completed collections are skipped on the next run without manual approval',async()=>{
+ const t=setup();const tabs=new Map();let tabId=10;
+ const rows=[{source:'saramin',applicationId:'a',company:'회사A',position:'개발'},{source:'saramin',applicationId:'b',company:'회사B',position:'개발'}];
+ t.chrome.tabs.create=async options=>{const tab={id:++tabId,url:options.url,status:'loading'};tabs.set(tab.id,tab);return tab;};
+ t.chrome.tabs.update=async()=>({status:'loading'});t.chrome.tabs.get=async id=>({...tabs.get(id),status:'complete'});
+ t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:rows},links:[]}}];
+ await t.send({type:'startPlatformBatch',platforms:['saramin']});t.listeners.updated(tabId,{status:'complete'});await settle();
+ assert.equal(t.state.platformBatch.stages[0].records.length,2);
+ assert.equal(t.localState[collectedRecordsKey('records')].length,2);
+ assert.equal(t.localState.records,undefined);assert.equal(t.localState.syncOutbox,undefined);
+ await t.send({type:'startPlatformBatch',platforms:['saramin']});t.listeners.updated(tabId,{status:'complete'});await settle();
+ assert.equal(t.state.platformBatch.status,'done');assert.equal(t.state.platformBatch.stages[0].records.length,0);
+ assert.match(t.state.platformBatch.stages[0].stopReason,/기존 지원이력/);
+ assert.equal(t.localState[collectedRecordsKey('records')].length,2);
+});
+test('stopped page results are retained and skipped without blocking unfinished pages on the next run',async()=>{
+ for(const approved of [false,true]){
+  const t=setup();const tabs=new Map();let tabId=20;
+  const first={source:'saramin',applicationId:'a',company:'회사A',position:'개발'};
+  const second={...first,applicationId:'b',company:'회사B'};
+  t.chrome.tabs.create=async options=>{const tab={id:++tabId,url:options.url,status:'loading'};tabs.set(tab.id,tab);return tab;};
+  t.chrome.tabs.update=async(id,{url})=>{tabs.get(id).url=url;return {status:'loading'};};
+  t.chrome.tabs.get=async id=>({...tabs.get(id),status:'complete'});
+  t.chrome.scripting.executeScript=async request=>{
+   if(request.files)return [];
+   const pageTwo=tabs.get(request.target.tabId).url.includes('/page/2');
+   return [{result:{payload:{records:[pageTwo?second:first]},links:pageTwo?[]:['https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2']}}];
+  };
+  await t.send({type:'startPlatformBatch',platforms:['saramin']});t.listeners.updated(tabId,{status:'complete'});await settle();
+  await t.send({type:'stopNavigation'});await settle();
+  assert.equal(t.state.platformBatch.stages[0].records[0].applicationId,'a');
+  assert.equal(t.localState[collectedRecordsKey('records')][0].applicationId,'a');
+  if(approved){t.localState.records=[first];t.localState[collectedRecordsKey('records')]=[];}
+  await t.send({type:'startPlatformBatch',platforms:['saramin']});t.listeners.updated(tabId,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,'running');assert.equal(t.state.navigationJob.records.length,0);
+  assert.match(tabs.get(tabId).url,/page\/2/);
+  t.listeners.updated(tabId,{status:'complete'});await settle();
+  assert.equal(t.state.platformBatch.status,'done');assert.deepEqual(t.state.platformBatch.stages[0].records.map(row=>row.applicationId),['b']);
+  assert.equal(t.localState[partialCollectedRecordsKey('records')].saramin,undefined);
+ }
+});
+test('stopping Wanted retains only rows whose posting links finished and excludes the in-flight row',async()=>{
+ const t=setup();let release;const postings=[];let tab;
+ t.chrome.tabs.create=async options=>(tab={id:9,url:options.url,status:'loading'});
+ t.chrome.tabs.update=async()=>({status:'loading'});t.chrome.tabs.get=async()=>({...tab,status:'complete'});
+ const rows=['1','2','3'].map(applicationId=>({source:'wanted',applicationId,company:'회사'+applicationId,position:'개발'}));
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args){const id=request.args[0];postings.push(id);if(id==='2')return new Promise(resolve=>{release=()=>resolve([{result:{applicationId:id,url:'https://www.wanted.co.kr/wd/'+id}}]);});return [{result:{applicationId:id,url:'https://www.wanted.co.kr/wd/'+id}}];}
+  return [{result:{payload:{source:'wanted',records:rows},links:[]}}];
+ };
+ await t.send({type:'startPlatformBatch',platforms:['wanted']});t.listeners.updated(9,{status:'complete'});await settle();
+ assert.ok(release);await t.send({type:'stopNavigation'});
+ assert.deepEqual(t.localState[collectedRecordsKey('records')].map(row=>row.applicationId),['1']);
+ assert.equal(t.state.platformBatch.stages[0].records.length,1);
+ release();await settle();assert.deepEqual(postings,['1','2']);assert.equal(t.state.navigationJob.status,'stopped');
+});
+test('checkbox batch runs platforms sequentially and preserves each result after the popup closes',async()=>{
+ const t=setup();const tabs=new Map(),created=[],grouped=[],titles=[],closed=[];let tabId=20;
+ t.chrome.tabs.group=async options=>{grouped.push([...options.tabIds]);return options.tabIds[0];};
+ t.chrome.tabGroups.update=async(id,options)=>{titles.push(options.title);};
+ t.chrome.tabs.remove=async id=>{closed.push(id);t.listeners.removed(id);};
+ t.chrome.tabs.create=async options=>{const tab={id:++tabId,url:options.url,status:'loading'};tabs.set(tab.id,tab);created.push(tab);return tab;};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async id=>({...tabs.get(id),status:'complete'});
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  const source=t.state.navigationJob.platform;
+  return [{result:{payload:{records:[{source,applicationId:'same-id',company:source,position:'개발'}],plannedTotal:10},links:[]}}];
+ };
+ assert.equal((await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea']})).ok,true);
+ assert.equal(created.length,1);assert.equal(t.state.platformBatch.status,'running');
+ t.listeners.updated(created[0].id,{status:'complete'});await settle();
+ assert.equal(created.length,2);assert.equal(t.state.platformBatch.stages.length,1);
+ t.listeners.updated(created[1].id,{status:'complete'});await settle();
+ assert.equal(t.state.platformBatch.status,'done');assert.equal(t.state.platformBatch.stages.length,2);
+ assert.deepEqual(t.state.platformBatch.stages.flatMap(stage=>stage.records.map(row=>row.source)),['saramin','jobkorea']);
+ assert.equal(t.state.platformBatch.stages[0].plannedTotal,10);
+ assert.deepEqual(grouped,created.map(tab=>[tab.id]));
+ assert.deepEqual(titles,['붙다 채용공고 수집중...','붙다 채용공고 수집중...']);
+ assert.deepEqual(closed,created.map(tab=>tab.id));
+});
+test('stopping a checkbox batch cancels all queued platforms',async()=>{
+ const t=setup();let created=0;const closed=[];
+ t.chrome.tabs.remove=async id=>closed.push(id);
+ t.chrome.tabs.create=async options=>{created++;return {id:9,url:options.url,status:'loading'};};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea','wanted']});
+ await t.send({type:'stopNavigation'});await settle();
+ assert.equal(t.state.platformBatch.status,'stopped');assert.equal(t.state.navigationJob.status,'stopped');
+ t.listeners.updated(9,{status:'complete'});await settle();assert.equal(created,1);
+ assert.deepEqual(closed,[9]);
+});
+test('a failed site stays visible while the batch proceeds to the next site',async()=>{
+ const t=setup();let created=0;
+ t.chrome.tabs.create=async options=>({id:++created,url:options.url,status:'loading'});
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async id=>({id,url:id===1?'https://www.saramin.co.kr/login':'https://www.jobkorea.co.kr/User/ApplyMng',status:'complete'});
+ await t.send({type:'startPlatformBatch',platforms:['saramin','jobkorea']});
+ t.listeners.updated(1,{status:'complete'});await settle();
+ assert.equal(created,2);assert.equal(t.state.platformBatch.stages[0].status,'error');
+ assert.match(t.state.platformBatch.stages[0].error,/지원내역 외/);
+});
+test('popup stops at a local overlap, keeps only preceding rows and never opens another page',async()=>{
+ for(const first of [false,true]){
+  const t=setup();let created,moves=0;
+  const old={source:'saramin',applicationId:'old',company:'기존',position:'개발',appliedAt:'2026-11-01'};
+  t.chrome.storage.local.get=async()=>({records:[old]});
+  t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading'};};
+  t.chrome.tabs.update=async()=>{moves++;return {status:'loading'};};
+  t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+  const fresh={...old,applicationId:'new',company:'신규',appliedAt:'2026-11-12'};
+  t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:first?[old,fresh]:[fresh,old,{...old,applicationId:'older'}]},links:['https://www.saramin.co.kr/zf_user/persons/apply-status-list/page/2']}}];
+  assert.equal((await t.send({type:'startPlatformNavigation',platform:'saramin'})).ok,true);
+  await settle();t.listeners.updated(9,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,'done');assert.match(t.state.navigationJob.stopReason,/기존 지원이력/);
+  assert.deepEqual(t.state.navigationJob.records.map(row=>row.applicationId),first?[]:['new']);
+  assert.equal(moves,1);assert.deepEqual(t.state.navigationJob.pending,[]);
+ }
+});
+test('popup compares cloud history and supports legacy Wanted records without IDs before opening postings',async()=>{
+ const t=setup();let created;const postings=[];
+ const connection={origin:'https://bootda.my',userId:'account'};
+ const old={source:'wanted',company:'기존',position:'개발',appliedAt:'2026-11-01'};
+ t.chrome.storage.local.get=async()=>({syncConnection:connection});
+ t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'}];
+ t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading'};};
+ t.chrome.tabs.update=async()=>({status:'loading'});
+ t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+ t.chrome.scripting.executeScript=async request=>{
+  if(request.files)return [];
+  if(request.args?.[0]==='/api/applications')return [{result:{userId:'account',records:[old]}}];
+  if(request.args){postings.push(request.args[0]);return [{result:{applicationId:request.args[0],url:'https://www.wanted.co.kr/wd/123'}}];}
+  return [{result:{payload:{source:'wanted',records:[{...old,applicationId:'new',company:'신규'},{...old,applicationId:'wanted-dom:old'}]},links:['https://www.wanted.co.kr/status/applications/applied?page=2']}}];
+ };
+ assert.equal((await t.send({type:'startPlatformNavigation',platform:'wanted'})).ok,true);
+ await settle();t.listeners.updated(9,{status:'complete'});await settle();
+ assert.equal(t.state.navigationJob.status,'done');assert.deepEqual(postings,['new']);
+ assert.equal(t.state.navigationJob.records.length,1);
+ assert.equal(t.state.navigationJob.collectionStorageKey,localRecordsKey(connection));
+});
+test('popup refuses a cloud account mismatch before opening a collection tab',async()=>{
+ const t=setup();let created=false;
+ t.chrome.storage.local.get=async()=>({syncConnection:{origin:'https://bootda.my',userId:'account'}});
+ t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'}];
+ t.chrome.tabs.create=async()=>{created=true;};
+ t.chrome.scripting.executeScript=async()=>[{result:{userId:'another',records:[]}}];
+ assert.match((await t.send({type:'startPlatformNavigation',platform:'saramin'})).error,/계정/);
+ assert.equal(created,false);
+});
+test('popup platform selection opens the matching application list and collects for approval',async()=>{
+ for(const [platform,host] of [['wanted','www.wanted.co.kr'],['jobkorea','www.jobkorea.co.kr'],['saramin','www.saramin.co.kr']]){
+  const t=setup();let created;
+  t.chrome.tabs.create=async options=>{created=options;return {id:9,status:'loading',url:options.url};};
+  t.chrome.tabs.update=async()=>({status:'loading'});
+  t.chrome.tabs.get=async()=>({id:9,status:'complete',url:created.url});
+  t.chrome.scripting.executeScript=async request=>request.files?[]:[{result:{payload:{records:[{applicationId:'1',company:'샘플',position:'개발'}]},links:[]}}];
+  assert.equal((await t.send({type:'startPlatformNavigation',platform})).ok,true);
+  assert.equal(new URL(created.url).hostname,host);assert.equal(created.active,false);
+  t.listeners.updated(9,{status:'complete'});await settle();
+  assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,1);
+  assert.equal(t.state.navigationJob.webapp,undefined);
+ }
+});
+test('popup platform selection rejects unknown platforms without creating a tab',async()=>{
+ const t=setup();let created=false;t.chrome.tabs.create=async()=>{created=true;};
+ assert.match((await t.send({type:'startPlatformNavigation',platform:'other'})).error,/지원하지 않는/);
+ assert.equal(created,false);
+});
 test('installation reconnects only approved web-app tabs and tolerates closed tabs',async()=>{
  const t=setup(),injected=[];
  t.chrome.tabs.query=async()=>[{id:7,url:'https://bootda.my/'},{id:8,url:'http://localhost:3000/'},{id:9,url:'https://evil.test/'},{id:10,url:'https://bootda.my.evil.test/'},{id:11,url:'https://www.jobplanet.co.kr/search'}];
@@ -26,7 +200,7 @@ test('navigation continues after page load, deduplicates and leaves records pend
  t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'done');assert.equal(t.state.navigationJob.records.length,2);assert.equal(t.state.navigationJob.visited.length,2);
 });
 test('stopping navigation discards preview and ignores later load events',async()=>{
- const t=setup();await t.send({type:'startNavigation',tabId:1});await t.send({type:'stopNavigation'});t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'stopped');assert.equal(t.state.navigationJob.records.length,0);assert.equal(t.moves.length,1);
+ const t=setup();const closed=[];t.chrome.tabs.remove=async id=>closed.push(id);await t.send({type:'startNavigation',tabId:1});await t.send({type:'stopNavigation'});t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'stopped');assert.equal(t.state.navigationJob.records.length,0);assert.equal(t.moves.length,1);assert.deepEqual(closed,[]);
 });
 test('navigation failure clears incomplete preview',async()=>{
  const t=setup();await t.send({type:'startNavigation',tabId:1});t.chrome.scripting.executeScript=async()=>{throw Error('injection failed');};t.listeners.updated(1,{status:'complete'});await settle();assert.equal(t.state.navigationJob.status,'error');assert.equal(t.state.navigationJob.records.length,0);assert.match(t.state.navigationJob.error,/injection failed/);
